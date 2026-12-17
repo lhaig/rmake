@@ -1,0 +1,31 @@
+# Recipe for the node-loss phase of the end-to-end test (driver.sh): the build
+# sleeps for two minutes, long enough for the driver to stop the build node
+# under it.  Built only, never committed.  Same build requirements as hello
+# minus the compiler.
+class Sleeper(PackageRecipe):
+    name = 'sleeper'
+    version = '1.0'
+
+    clearBuildReqs()
+    buildRequires = [
+        'conary',
+        'conary-policy',
+        'python3',
+        'bash',
+        'coreutils',
+        'filesystem',
+        'findutils',
+        'gawk',
+        'grep',
+        'sed',
+        'tar',
+        'gzip',
+        'bzip2',
+        'xz',
+        'diffutils',
+        'patch',
+    ]
+
+    def setup(r):
+        r.Run('sleep 120')
+        r.Create('/etc/sleeper', contents='sleeper\n')

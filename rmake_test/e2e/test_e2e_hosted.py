@@ -120,7 +120,7 @@ def test_wrong_ca_fails_with_a_certificate_error(driverOutput):
 
 
 @pytest.mark.timeout(3600)
-@pytest.mark.parametrize('where', ['argv', 'logs', 'db'])
+@pytest.mark.parametrize('where', ['argv', 'logs', 'db', 'bus', 'rpc'])
 def test_password_does_not_leak(driverOutput, where):
     assert _markers(driverOutput[1]).get('leak-' + where) == '0', _tail(driverOutput)
 
@@ -139,3 +139,24 @@ def test_proxy_marker(driverOutput):
 @pytest.mark.timeout(3600)
 def test_group_bootstrap_unchanged(driverOutput):
     assert _markers(driverOutput[1]).get('group-bootstrap') == 'unchanged', _tail(driverOutput)
+
+
+@pytest.mark.timeout(3600)
+def test_bus_tap_saw_the_build_commands(driverOutput):
+    """The zero in leak-bus means something: the tap captured build commands
+    with their job configuration."""
+    m = _markers(driverOutput[1])
+    assert re.match(r'[1-9]\d* build commands', m.get('bus-captured', '')), _tail(driverOutput)
+
+
+@pytest.mark.timeout(3600)
+def test_repository_info_returns_only_the_internal_account(driverOutput):
+    assert _markers(driverOutput[1]).get('rpc-users') == '1', _tail(driverOutput)
+
+
+@pytest.mark.timeout(3600)
+def test_node_registers_builds_and_the_bus_is_loopback(driverOutput):
+    m = _markers(driverOutput[1])
+    assert m.get('node-name') == 'e2e-node', _tail(driverOutput)
+    assert m.get('node-build') == 'e2e-node', _tail(driverOutput)
+    assert m.get('bus-bind', '').startswith('127.0.0.1:50900'), _tail(driverOutput)

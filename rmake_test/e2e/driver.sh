@@ -40,6 +40,8 @@ POLICY_SRC=${POLICY_SRC:-/policy}
 export PYTHONPATH=/src:$RMAKE_SRC
 export PYTHONDONTWRITEBYTECODE=1
 
+BUS_PORT=50900
+NODE_NAME=e2e-node
 say() { echo "E2E $1: $2"; }
 dump_logs() {
     local f
@@ -94,6 +96,7 @@ SCRATCH=$(mktemp -d /tmp/rmake-e2e.XXXXXX)
 SERVER_PID=
 NODE_PID=
 SAMPLER_PID=
+TAP_PID=
 BOOT_TMP=
 if [ "$E2E_REPO" = hosted ]; then
     # repo_render_config writes the admin password into $BOOT/conaryrc: the
@@ -107,6 +110,8 @@ fi
 
 stop_rmake() {
     local pid
+    [ -z "$TAP_PID" ] || kill -TERM -- "-$TAP_PID" 2>/dev/null || true
+    TAP_PID=
     for pid in $NODE_PID $SERVER_PID; do
         kill -TERM -- "-$pid" 2>/dev/null || true
         for _ in $(seq 30); do kill -0 "$pid" 2>/dev/null || break; sleep 0.5; done
@@ -114,6 +119,19 @@ stop_rmake() {
     done
     NODE_PID=
     SERVER_PID=
+}
+
+# kill_node_leftovers: after the node was killed, no process may keep a chroot
+# as its root and no mount may stay below /var/rmake/chroots
+kill_node_leftovers() {
+    local p
+    for p in /proc/[0-9]*; do
+        case $(readlink "$p/root" 2>/dev/null) in
+            /var/rmake/chroots/*) kill -KILL "${p#/proc/}" 2>/dev/null || true;;
+        esac
+    done
+    sleep 1
+    umount -R /var/rmake/chroots 2>/dev/null || true
 }
 
 cleanup() {
@@ -280,6 +298,21 @@ rmake() {
         --build-config-file "$SCRATCH/rmakerc" "$@" </dev/null)
 }
 
+# write_node_rc: $SCRATCH/noderc, the node's own configuration with its
+# repository accounts
+write_node_rc() {
+    (
+        umask 077
+        printf 'includeConfigFile   %s\n' "$E2E/noderc" > "$SCRATCH/noderc"
+        printf 'reposUser           rmake-e2e rmake %s\n' "$(</srv/rmake/repos/password)" >> "$SCRATCH/noderc"
+        if [ "$E2E_REPO" = hosted ]; then
+            printf 'reposUser           localhost admin %s\n' "$PW" >> "$SCRATCH/noderc"
+        else
+            printf 'reposUser           localhost %s %s\n' "$REPO_USER" "$(<"$BOOT/etc/password")" >> "$SCRATCH/noderc"
+        fi
+    )
+}
+
 # start_rmake: the server, then the build node (the server does not start one)
 start_rmake() {
     log "starting rmake-server"
@@ -299,9 +332,28 @@ start_rmake() {
     fi
     say ping "$(cat "$SCRATCH/ping.out")"
 
+    # Job configurations cross the message bus without credentials: the node
+    # has its own, for the internal repository (the server made its password
+    # when it started) and the repository the builds read from.  0600, never
+    # in argv.
+    [ -s /srv/rmake/repos/password ] || die "the internal repository has no password file"
+    write_node_rc
+    if [ "$E2E_REPO" = hosted ]; then
+        # An ordinary bus session that listens on the command channel: the
+        # bus does not authenticate, so this is what any local process can do.
+        # It records what the dispatcher sends to the nodes, to scan for the
+        # password.
+        rm -f "$SCRATCH/bus.ready"
+        setsid python3 "$E2E/bustap.py" 127.0.0.1 "$BUS_PORT" "$SCRATCH/bus.raw" \
+            "$SCRATCH/bus.ready" >> "$SCRATCH/bustap.out" 2>&1 </dev/null &
+        TAP_PID=$!
+        for _ in $(seq 60); do [ -e "$SCRATCH/bus.ready" ] && break; sleep 0.5; done
+        [ -e "$SCRATCH/bus.ready" ] || { cat "$SCRATCH/bustap.out" >&2; die "the bus tap did not connect"; }
+    fi
+
     log "starting rmake-node"
     setsid python3 "$RMAKE_SRC/commands/rmake-node" start -n --skip-default-config \
-        --config-file "$E2E/noderc" >> /var/log/rmake/node.out 2>&1 </dev/null &
+        --config-file "$SCRATCH/noderc" >> /var/log/rmake/node.out 2>&1 </dev/null &
     NODE_PID=$!
     for _ in $(seq 60); do
         rmake list nodes > "$SCRATCH/nodes.out" 2>&1 && grep -q slot "$SCRATCH/nodes.out" && break
@@ -312,6 +364,41 @@ start_rmake() {
         cat "$SCRATCH/nodes.out" /var/log/rmake/node.out >&2
         die "the build node did not register"; }
     say node "$(head -n 1 "$SCRATCH/nodes.out")"
+    # the node registered under its configured name
+    grep -q "$NODE_NAME" "$SCRATCH/nodes.out" || {
+        cat "$SCRATCH/nodes.out" >&2; die "node $NODE_NAME is not in rmake list nodes"; }
+    say node-name "$NODE_NAME"
+    check_bus_bind
+}
+
+# check_bus_bind: the message bus listens on 127.0.0.1 and nowhere else
+check_bus_bind() {
+    local out
+    out=$(python3 - "$BUS_PORT" <<'PY'
+import socket, struct, sys
+port = int(sys.argv[1])
+found = []
+for path in ('/proc/net/tcp', '/proc/net/tcp6'):
+    try:
+        lines = open(path).read().splitlines()[1:]
+    except OSError:
+        continue
+    for line in lines:
+        f = line.split()
+        addr, p = f[1].rsplit(':', 1)
+        if int(p, 16) == port and f[3] == '0A':
+            found.append((path.rsplit('/', 1)[1], addr))
+bad = [x for x in found if x[1] != '0100007F']
+if not found:
+    print('none')
+elif bad:
+    print('open ' + ' '.join('%s:%s' % x for x in bad))
+else:
+    print('127.0.0.1')
+PY
+)
+    [ "$out" = 127.0.0.1 ] || die "the message bus on port $BUS_PORT is not bound to 127.0.0.1 only ($out)"
+    say bus-bind "$out:$BUS_PORT, no other listener (tcp, tcp6)"
 }
 
 # ---- hosted: the secret scanners and the argv sampler ------------------------
@@ -399,6 +486,16 @@ hosted_checks_end() {
     n=$(sort -u "$SCRATCH/argv.hits" | wc -l | tr -d ' ')
     say leak-argv "$n"
     [ "$n" = 0 ] || sort -u "$SCRATCH/argv.hits" | sed 's/^/driver: argv leak: /' >&2
+    # the bus: what the tap saw, raw (the transcript log is redacted, so it
+    # proves nothing about the wire), and the getRepositoryInfo reply
+    n=$(grep -ac "'messageType': 'BUILD'" "$SCRATCH/bus.raw" || true)
+    [ "$n" -ge 1 ] || die "the bus tap saw no build command"
+    grep -aq 'repositoryMap' "$SCRATCH/bus.raw" || die "the bus tap saw no job configuration"
+    say bus-captured "$n build commands, $(stat -c %s "$SCRATCH/bus.raw") bytes"
+    n=$(scan_files "$SCRATCH/pattern" "$SCRATCH/bus.raw" | grep -c . || true)
+    say leak-bus "$n"
+    n=$(scan_files "$SCRATCH/pattern" "$SCRATCH/rpc.reply" | grep -c . || true)
+    say leak-rpc "$n"
     # the SQLite files of the server: the job database, the repository, the proxy
     local dbs db total=0 c
     dbs=$(sqlite_files)
@@ -455,12 +552,25 @@ say state Built
 grep -q 'Creating chroot' /var/log/rmake/rmake-node.log ||
     die "the job was Built but no chroot was created"
 say chroot yes
+# and the node, not the server, ran it
+grep -q 'Received build command' /var/log/rmake/rmake-node.log ||
+    die "the node log shows no build command: the job did not run on the node"
+say node-build "$NODE_NAME"
 
 rmake commit "$JOB" -m "e2e commit" > "$SCRATCH/commit.out" 2>&1 || { cat "$SCRATCH/commit.out" >&2; die "rmake commit failed"; }
 cat "$SCRATCH/commit.out" >&2
 say commit "$(tr '\n' ' ' < "$SCRATCH/commit.out")"
 
 if [ "$E2E_REPO" = hosted ]; then
+    # what any client of the Unix socket gets from getRepositoryInfo
+    (umask 077; python3 - > "$SCRATCH/rpc.reply" <<'PY'
+import json
+from rmake.server import client
+reply = client.rMakeClient('unix:///var/lib/rmake/socket').proxy.getRepositoryInfo()
+print(json.dumps(reply, default=repr))
+PY
+    ) || die "getRepositoryInfo failed"
+    say rpc-users "$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))[2]))' "$SCRATCH/rpc.reply")"
     hosted_rq() { as_owner bash "$E2E/prep-hosted.sh" rq "$@"; }
     hosted_rq hello --labels --install-label localhost@rmake:e2e > "$SCRATCH/rq.out"
     cat "$SCRATCH/rq.out" >&2
@@ -541,4 +651,44 @@ else
     cat "$SCRATCH/rq.out" >&2
     say rq "$(sed -n 's/^hello=//p' "$SCRATCH/rq.out" | head -n 1)"
     say committed "$(grep -oE '^ +hello=[^[ ]+' "$SCRATCH/commit.out" | head -n 1 | sed 's/^ *hello=//')"
+
+    # ---- node loss: the node dies under a running build.  The job must fail
+    # with a message that names the node; the server and its dispatcher keep
+    # running.  The sleeper is built only: it goes to the internal repository
+    # of rMake and is never committed.
+    cp "$E2E/sleeper.recipe" "$SCRATCH/job/"
+    rmake build --no-watch sleeper.recipe > "$SCRATCH/sleeper.out" 2>&1 || {
+        cat "$SCRATCH/sleeper.out" >&2; die "rmake build of the sleeper failed"; }
+    SJOB=$(grep -oE 'Job [0-9]+|job [0-9]+|^[0-9]+$' "$SCRATCH/sleeper.out" | grep -oE '[0-9]+' | tail -n 1)
+    [ -n "$SJOB" ] || die "no job id for the sleeper"
+    building=
+    for _ in $(seq 300); do
+        rmake query "$SJOB" --troves > "$SCRATCH/sleeper.q" 2>&1 || true
+        if grep -qE 'Building' "$SCRATCH/sleeper.q"; then building=1; break; fi
+        grep -qE 'Failed|Built' "$SCRATCH/sleeper.q" && break
+        sleep 2
+    done
+    [ -n "$building" ] || { cat "$SCRATCH/sleeper.q" >&2; die "the sleeper never reached Building"; }
+    # let the cook start inside the chroot
+    sleep 5
+    kill -KILL -- "-$NODE_PID" 2>/dev/null || die "cannot kill the node"
+    NODE_PID=
+    kill_node_leftovers
+    failed=
+    for _ in $(seq 90); do
+        rmake query "$SJOB" --info --troves --tracebacks > "$SCRATCH/sleeper.q" 2>&1 || true
+        if grep -qE 'State: +Failed' "$SCRATCH/sleeper.q"; then failed=1; break; fi
+        sleep 2
+    done
+    [ -n "$failed" ] || { cat "$SCRATCH/sleeper.q" >&2; die "the job did not fail after the node was killed"; }
+    grep -q "$NODE_NAME" "$SCRATCH/sleeper.q" || {
+        cat "$SCRATCH/sleeper.q" >&2; die "the failure does not name the node $NODE_NAME"; }
+    say node-loss-failure "$(grep -m1 "$NODE_NAME" "$SCRATCH/sleeper.q" | tr -s ' ')"
+    # the server and the dispatcher survived, and forgot the node
+    kill -0 "$SERVER_PID" 2>/dev/null || die "the server died with the node"
+    rmake ping > "$SCRATCH/ping.out" 2>&1 || die "rmake ping failed after the node was killed"
+    rmake list nodes > "$SCRATCH/nodes.out" 2>&1 || true
+    ! grep -q "$NODE_NAME" "$SCRATCH/nodes.out" || {
+        cat "$SCRATCH/nodes.out" >&2; die "the killed node is still listed"; }
+    say node-loss ok
 fi

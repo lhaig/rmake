@@ -23,7 +23,7 @@ from conary.deps import arch
 from conary.deps import deps
 from conary.lib.cfgtypes import CfgPath, CfgList, CfgString, CfgType
 from conary.lib.cfgtypes import CfgBool, CfgEnum, CfgLineList
-from conary.conarycfg import CfgFlavor, ParseError
+from conary.conarycfg import CfgFlavor, CfgUserInfo, ParseError
 
 from rmake.server import servercfg
 
@@ -75,6 +75,12 @@ class NodeConfiguration(servercfg.rMakeBuilderConfiguration):
     jobTypes          = CfgLineList(CfgJobType), ['BUILD']
     buildFlavors      = CfgSet(CfgFlavor)
     loadThreshold     = (CfgFloat, 2) # multiplied by the number of cpus
+
+    # Repository accounts of this node, same syntax as reposUser in serverrc.
+    # Job configurations cross the message bus without credentials, so the
+    # node needs the account for the internal repository and for any
+    # upstream repository its builds read from.
+    reposUser         = CfgUserInfo
 
     def __init__(self, readConfigFiles = False, ignoreErrors = False):
         self.setIgnoreErrors(ignoreErrors)

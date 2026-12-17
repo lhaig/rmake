@@ -19,6 +19,11 @@ from rmake.lib.apiutils import thaw, freeze
 from rmake.messagebus.messages import *
 from rmake.multinode import nodetypes
 
+# Job configurations cross the bus without repository credentials: the build
+# node reads its own (reposUser in noderc).  Anything that freezes a
+# configuration for a message uses this type.
+CONFIG_TYPE = 'SanitizedBuildConfiguration'
+
 
 class RegisterNodeMessage(Message):
     """
@@ -160,7 +165,10 @@ class ResolveCommand(_Command):
         self.payload.logData = d['logData']
 
     def payloadToDict(self):
-        return dict(resolveJob=freeze('ResolveJob', self.payload.resolveJob),
+        resolveJob = freeze('ResolveJob', self.payload.resolveJob)
+        resolveJob['buildCfg'] = freeze(CONFIG_TYPE,
+                                        self.payload.resolveJob.getConfig())
+        return dict(resolveJob=resolveJob,
                     logData=self.payload.logData)
 
 
@@ -189,7 +197,7 @@ class LoadCommand(_Command):
             for x in self.payload.loadTroves ]
 
     def payloadToDict(self):
-        job = freeze('BuildJob', self.payload.job)
+        job = self.payload.job.__freeze__(sanitize=True)
         loadTroves = [ freeze('troveContextTuple', x)
             for x in self.payload.loadTroves ]
         return dict(job=job, loadTroves=loadTroves,
@@ -245,7 +253,7 @@ class BuildCommand(_Command):
         return self.payload.targetLabel
 
     def payloadToDict(self):
-        buildCfg = freeze('BuildConfiguration', self.payload.buildCfg)
+        buildCfg = freeze(CONFIG_TYPE, self.payload.buildCfg)
         trove = freeze('BuildTrove', self.payload.trove)
         targetLabel = freeze('label', self.payload.targetLabel)
         builtTroves = freeze('troveTupleList', self.payload.builtTroves)
@@ -303,7 +311,7 @@ class ActionCommand(_Command):
         return self.payload.logData
 
     def payloadToDict(self):
-        buildCfg = freeze('BuildConfiguration', self.payload.buildCfg)
+        buildCfg = freeze(CONFIG_TYPE, self.payload.buildCfg)
         trove = freeze('BuildTrove', self.payload.trove)
         d = dict(buildCfg=buildCfg,
                  trove=trove,

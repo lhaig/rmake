@@ -78,6 +78,11 @@ class CfgPortRange(cfg.CfgType):
         return "%s %s" % val
 
 
+# The address of the message bus rMake starts itself.  The bus has no
+# authentication, so it listens on loopback only.
+MESSAGE_BUS_BIND = '127.0.0.1'
+
+
 class rMakeBuilderConfiguration(daemon.DaemonConfig):
     buildDir          = (CfgPath, '/var/rmake')
     helperDir         = (CfgPath, "/usr/libexec/rmake")

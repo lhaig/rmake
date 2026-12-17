@@ -79,13 +79,21 @@ class rMakeWorkerNodeServer(worker.Worker):
     def busConnected(self, sessionId):
         pass
 
+    def _addNodeCredentials(self, *buildCfgs):
+        """Job configurations arrive without repository credentials: add
+        the ones of this node's own configuration."""
+        for buildCfg in buildCfgs:
+            buildCfg.user.extend(self.cfg.reposUser)
+
     def receivedResolveCommand(self, info):
         eventHandler = DirectRmakeBusPublisher(info.getJobId(), self.client)
+        self._addNodeCredentials(info.getResolveJob().getConfig())
         self.resolve(info.getResolveJob(), eventHandler, info.getLogData(),
                      commandId=info.getCommandId())
 
     def receivedActionCommand(self, info):
         eventHandler = DirectRmakeBusPublisher(info.getJobId(), self.client)
+        self._addNodeCredentials(info.getBuildConfig())
         self.actOnTrove(info.getCommandName(),
                         info.getBuildConfig(),
                         info.getJobId(), info.getTrove(),
@@ -94,6 +102,7 @@ class rMakeWorkerNodeServer(worker.Worker):
 
     def receivedLoadCommand(self, info):
         eventHandler = DirectRmakeBusPublisher(info.getJobId(), self.client)
+        self._addNodeCredentials(*info.getJob().iterConfigList())
         self.loadTroves(info.getJob(), info.getLoadTroves(), eventHandler,
             info.getReposName(), commandId=info.getCommandId())
 
@@ -104,6 +113,7 @@ class rMakeWorkerNodeServer(worker.Worker):
         # create an eventHandler which will take events from the command
         # and send them to the messagebus.
         eventHandler = DirectRmakeBusPublisher(info.getJobId(), self.client)
+        self._addNodeCredentials(info.getBuildConfig())
         self.buildTrove(info.getBuildConfig(), info.getJobId(),
                         info.getTrove(), eventHandler,
                         info.getBuildReqs(), info.getCrossReqs(),

@@ -118,9 +118,9 @@ class BuilderNodeClient(nodeclient.NodeClient):
             self.server.eventsReceived(*m.getEventList())
         elif isinstance(m, messages.CommandStatus):
             commandId = m.getCommandId()
-            commandInfo = self._commands[commandId]
-            if commandId not in self._commands:
-                #self.bus.unsubscribe('/commandstatus?commandId=%s' % commandId)
+            commandInfo = self._commands.get(commandId)
+            if commandInfo is None:
+                # a second status for a command that is already settled
                 return
             if m.isErrored():
                 self.server.commandErrored(commandInfo, m.getFailureReason())

@@ -60,7 +60,7 @@ class MessageBus(apirpc.ApiServer):
         that are subscribed.
 
         MessageBus(host, port):
-            host - host to listen for connections at, generally ''
+            host - host to listen for connections at, an IPv4 or IPv6 address (rMake's own bus: 127.0.0.1)
             port - port to listen to connections at.  If 0, will be an open
                    port assigned by operating system.
     """
@@ -421,7 +421,9 @@ class MessageBusListener(asyncore.dispatcher):
         self.logger = logger
         asyncore.dispatcher.__init__(self, None, map)
         self._set_rlimit()
-        self.create_socket(socket.AF_INET6, socket.SOCK_STREAM)
+        # the address decides the family: an IPv6 socket for a host with ':'
+        family = socket.AF_INET6 if ':' in host else socket.AF_INET
+        self.create_socket(family, socket.SOCK_STREAM)
         self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self.bind( (host, port) )
         self.port = self.socket.getsockname()[1]
@@ -508,7 +510,7 @@ class MessageBusRPCClient(object):
 
 def main(args):
     parser = optparse.OptionParser()
-    parser.add_option('-b', '--bind', default='::',
+    parser.add_option('-b', '--bind', default='127.0.0.1',
             help="Bind to this host")
     parser.add_option('-p', '--port', default=50900)
     parser.add_option('-P', '--pid-file')

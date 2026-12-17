@@ -69,6 +69,9 @@ Name that this node should be displayed as when displaying the node in node list
 
 Defaults to the first part of the hostname value up to the first period.
 .TP
+.B reposUser
+Repository credentials, as \fIserverGlob user password\fR lines, that this node uses for its builds. Job configurations sent over the message bus carry no credentials, so list the rMake internal repository account and every upstream repository account here. Keep this file readable only by the rMake user.
+.TP
 .B hostname
 Hostname that network connections to this node should be sent to.
 

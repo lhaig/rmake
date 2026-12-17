@@ -27,6 +27,7 @@ from rmake.build import subscriber
 from rmake.multinode.server import subscriber as mn_subscriber
 from rmake.multinode.server import workerproxy
 from rmake.server import auth
+from rmake.server import servercfg
 from rmake.db import database
 from rmake.lib.apiutils import api, api_parameters, api_return, freeze, thaw
 from rmake.lib.apiutils import allow_anonymous
@@ -269,8 +270,12 @@ class rMakeServer(apirpc.XMLApiServer):
         proxyUrl = self.cfg.getProxyUrl()
         if not proxyUrl:
             proxyUrl = ''
+        # Only the account of rMake's own repository: the client needs it to
+        # commit job sources there.  Credentials for upstream repositories
+        # (the hosted one) stay on the server and the build nodes.
+        users = [x for x in self.cfg.reposUser if x[0] == self.cfg.reposName]
         return (self.cfg.reposName, self.cfg.getRepositoryMap(),
-                list(self.cfg.reposUser), proxyUrl)
+                users, proxyUrl)
 
     # --- these methods used to be part of the multinode extension
 
@@ -285,7 +290,11 @@ class rMakeServer(apirpc.XMLApiServer):
     @api_return(1, None)
     @allow_anonymous
     def getMessageBusInfo(self, callData):
-        host = self.cfg.getMessageBusHost(qualified=True)
+        if self.cfg.messageBusHost in (None, 'LOCAL'):
+            # the bus rMake started listens on loopback only
+            host = servercfg.MESSAGE_BUS_BIND
+        else:
+            host = self.cfg.getMessageBusHost(qualified=True)
         return dict(host=host, port=self.cfg.messageBusPort)
 
     # --- internal functions

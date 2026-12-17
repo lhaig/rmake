@@ -77,3 +77,25 @@ def test_commit_and_rq(driverOutput):
     rq = m.get('rq', '')
     assert re.fullmatch(r'localhost@rmake:e2e/1\.0-\d+-1', rq), driverOutput[1][-6000:]
     assert m.get('committed') == '/' + rq, driverOutput[1][-6000:]
+
+
+@pytest.mark.timeout(3600)
+def test_node_registers_and_builds(driverOutput):
+    """US-007: the build node registers under its configured name and the
+    job runs on it."""
+    m = _markers(driverOutput[1])
+    assert m.get('node-name') == 'e2e-node', driverOutput[1][-6000:]
+    assert m.get('node-build') == 'e2e-node', driverOutput[1][-6000:]
+
+
+@pytest.mark.timeout(3600)
+def test_message_bus_is_bound_to_loopback(driverOutput):
+    bind = _markers(driverOutput[1]).get('bus-bind', '')
+    assert bind.startswith('127.0.0.1:50900'), driverOutput[1][-6000:]
+
+
+@pytest.mark.timeout(3600)
+def test_node_loss_fails_the_job_and_the_server_survives(driverOutput):
+    m = _markers(driverOutput[1])
+    assert 'e2e-node' in m.get('node-loss-failure', ''), driverOutput[1][-6000:]
+    assert m.get('node-loss') == 'ok', driverOutput[1][-6000:]

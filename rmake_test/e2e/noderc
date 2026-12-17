@@ -5,3 +5,5 @@ buildDir            /var/rmake
 logDir              /var/log/rmake
 lockDir             /var/lib/rmake
 slots               1
+# the name the dispatcher and the failure messages know the node by
+name                e2e-node

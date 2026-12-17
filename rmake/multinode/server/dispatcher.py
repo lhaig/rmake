@@ -28,6 +28,7 @@
 import signal
 from conary.deps import deps
 from rmake import errors
+from rmake import failure
 from rmake.lib import flavorutil
 from rmake.lib import logger
 from rmake.lib import server
@@ -152,7 +153,11 @@ class DispatcherServer(server.Server):
         """
         if sessionId in self._nodes:
             self.log('Worker node %s disconnected' % sessionId)
-            self._nodes.remove(sessionId)
+            node, commands = self._nodes.remove(sessionId)
+            # The node took its commands with it: tell whoever waits for
+            # them, or the jobs would hang.
+            for command in commands:
+                self.client.commandLost(command, node.name)
             self._assignQueuedCommands()
 
     def commandCompleted(self, commandId):
@@ -300,6 +305,17 @@ class DispatcherNodeClient(nodeclient.NodeClient):
         command.setTargetNode(node.sessionId)
         self.getBusClient().sendMessage('/command', command)
 
+    def commandLost(self, command, nodeName):
+        """Report as errored a command whose worker node is gone."""
+        commandId = command.getCommandId()
+        trove = command.getTrove() if hasattr(command, 'getTrove') else None
+        what = trove.getName() if trove is not None else commandId
+        text = 'Worker node %s disconnected while running %s' % (
+                nodeName, what)
+        m = messages.CommandStatus()
+        m.set(commandId, m.ERROR, failure.CommandFailed(commandId, text))
+        self.getBusClient().sendMessage('/commandstatus', m)
+
 
 class DispatcherRPCClient(object):
     def __init__(self, client, sessionId):
@@ -346,13 +362,21 @@ class NodeList(object):
                             node.chroots)
 
     def remove(self, sessionId):
+        """Forget the node.  Returns the node and the commands that were
+        assigned to it; (None, []) for an unknown session."""
         node = self._nodes.pop(sessionId, None)
-        self.nodeDb.removeNode(node.name)
-        for command in self._assignedCommands.pop(sessionId, []):
-            self._commands.pop(command.getCommandId())
+        if node is not None:
+            self.nodeDb.removeNode(node.name)
+        commands = self._assignedCommands.pop(sessionId, [])
+        for command in commands:
+            self._commands.pop(command.getCommandId(), None)
+            commandsByJob = self._commandsByJob.get(command.getJobId(), [])
+            if command in commandsByJob:
+                commandsByJob.remove(command)
         self._usedSlots.pop(sessionId, None)
         self._usedChroots.pop(sessionId, None)
         self._suspended.discard(sessionId)
+        return node, commands
 
     def suspend(self, sessionId):
         if sessionId not in self._nodes:

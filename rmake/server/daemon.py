@@ -335,7 +335,8 @@ and check the log file at %s for detailed diagnostics.
         logPath = self.cfg.getMessageBusLogPath()
         messages = self.cfg.logDir + '/messages/messagebus.log'
         util.mkdirChain(os.path.dirname(messages))
-        bus = messagebus.MessageBus('', self.cfg.messageBusPort, logPath,
+        bus = messagebus.MessageBus(servercfg.MESSAGE_BUS_BIND, self.cfg.messageBusPort,
+                logPath,
                 messages)
         pid = self._fork('messagebus', close=True, criticalLogPath=logPath)
         if pid:

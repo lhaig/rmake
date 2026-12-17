@@ -40,10 +40,42 @@ def test_messagebus_idle_wait_is_bounded(tmp_path):
     to be short or SIGTERM would go unnoticed until a message arrived."""
     import time
     from rmake.multinode.server import messagebus
-    bus = messagebus.MessageBus('', 0, str(tmp_path / 'bus.log'))
+    bus = messagebus.MessageBus('127.0.0.1', 0, str(tmp_path / 'bus.log'))
     try:
         start = time.time()
         bus.handleRequestIfReady()
         assert time.time() - start < 5
     finally:
         bus._close()
+
+
+def test_messagebus_binds_the_given_host_only(tmp_path):
+    """The bus the server starts listens on loopback, not on every
+    interface, and an IPv4 address gets an IPv4 socket."""
+    import socket
+    from rmake.multinode.server import messagebus
+    bus = messagebus.MessageBus('127.0.0.1', 0, str(tmp_path / 'bus.log'))
+    try:
+        sock = bus._server.socket
+        assert sock.family == socket.AF_INET
+        assert sock.getsockname()[0] == '127.0.0.1'
+    finally:
+        bus._close()
+
+
+def test_messagebus_ipv6_host_gets_an_ipv6_socket(tmp_path):
+    import socket
+    from rmake.multinode.server import messagebus
+    try:
+        bus = messagebus.MessageBus('::1', 0, str(tmp_path / 'bus.log'))
+    except OSError:
+        import pytest
+        pytest.skip('no IPv6 loopback')
+    try:
+        assert bus._server.socket.family == socket.AF_INET6
+    finally:
+        bus._close()
+
+
+def test_daemon_binds_the_bus_to_loopback():
+    assert servercfg.MESSAGE_BUS_BIND == '127.0.0.1'

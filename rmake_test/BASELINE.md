@@ -532,3 +532,117 @@ were not investigated in 6.5.
   committest/monitortest `_subscribeServer` (module removed with the in-process
   server); repocachetest bytes/str (3); logfiletest (3), schematest (2),
   rmaketest (3), nodetest (6), commandtest (2), multinodetest (2).
+
+## After 6.7
+
+Task 6.7 (multinode build, US-007, and the 6.6 security findings). rmake HEAD
+3a4a592 plus uncommitted changes. No Conary production change.
+
+### Multinode functional tests (pluginstest)
+
+Targeted run of multinodetest, nodetest and messagebustest (45 ids): 31
+passed, 11 failed, 3 skipped. The per-module counts equal After 6.5a, so the
+bind and credential changes cost no test.
+
+| module | passed | failed | skipped |
+|---|---|---|---|
+| multinodetest.dispatchertest | 6 | 1 | 3 |
+| multinodetest.multinodetest | 2 | 2 | 0 |
+| nodetest.nodetest | 1 | 6 | 0 |
+| nodetest.commandtest | 1 | 2 | 0 |
+| nodetest.nodecfgtest | 1 | 0 | 0 |
+| messagebustest (all four files) | 20 | 0 | 0 |
+
+Each failure and its reason (all as before 6.7, none from the bus bind, the
+sanitized configs or the node credentials):
+
+- dispatchertest.testNodeMessagesOutOfSync: after a node stops reporting CMD-1
+  the test expects CMD-2 to stay queued (`[('CMD-2', 'session1')] != []`); the
+  second command is assigned at once, the load-threshold gating the test
+  relies on is not reproduced (not diagnosed).
+- multinodetest.testMultinode, testMultinodeStartNodeLate: `assert False`
+  waiting for a built job; the recipe fails to load in the aarch64 container
+  (`No Such Arch x86_64`), and the node has no chroot there.
+- nodetest.NodeTest.testNodePidDied, commandtest.testFailedBuildCommand,
+  testPassedBuildCommand: `mockClass() got an unexpected keyword argument
+  'mock_runInit'` (stale mock API in the rebuilt harness).
+- nodetest.NodeTest2.testNodeServer, testNodeServerFull,
+  testNodeServerInitializationFailure: `mockClass()` rejects `getCommandId`
+  and `mockEnable` (same harness cause).
+- nodetest.NodeTest2.testNodeRPCClient, testNodeServerSlowToConnect: `mock`
+  `RuntimeError: connect to server error` (same harness cause).
+- 3 skipped in dispatchertest: two bare `SkipTestException`, and testLogger
+  (`rmake.worker.recorder` was removed).
+
+The multinode path itself is covered by the end-to-end test (below), which
+runs the dispatcher, the bus and the build node as separate processes in one
+container and was green in both modes.
+
+### End-to-end (US-007)
+
+- The node registers under its configured name (`name e2e-node` in noderc):
+  `rmake list nodes` shows it and the driver asserts the name (`node-name`).
+  The node log shows `Received build command` for the build (`node-build`).
+  The hosted build runs on the node and commits to localhost@rmake:e2e as before.
+- Node loss: the driver builds `sleeper.recipe` (sleeps 120 s, local mode,
+  built only, never committed), waits for Building, then `kill -KILL` on the
+  node's process group. The job fails with `Worker node e2e-node disconnected
+  while running sleeper:source`; the server pid is alive, `rmake ping` works
+  and `rmake list nodes` no longer lists the node (`node-loss ok`). Chroot
+  processes and mounts are cleaned up (`kill_node_leftovers`).
+  Not covered by the e2e: a graceful SIGTERM of the node (the node then
+  reports its own commandErrored, which does not name the node; the
+  dispatcher's message is sent for whatever it still had assigned).
+- Message bus bind: `bus-bind 127.0.0.1:50900, no other listener`, from
+  /proc/net/tcp and tcp6 (LISTEN, address 0100007F only), in both modes.
+- Bus traffic: in hosted mode a tap (bustap.py) subscribes to the command
+  channel as an ordinary session and records raw payloads to a 0600 file.
+  `bus-captured` shows the build commands it saw; `leak-bus 0` and
+  `leak-rpc 0` (the getRepositoryInfo reply) hold, with the existing scanner
+  control. The messagebus.log transcript is redacted and was not used as proof.
+
+### Production changes in 6.7 (each has a py3test)
+
+- server/server.py getRepositoryInfo: returns only the reposUser entry whose
+  server is the internal repository (reposName), not the hosted/upstream
+  account. getMessageBusInfo: for a bus rMake starts itself it returns
+  127.0.0.1 instead of the container host name.
+- server/servercfg.py: MESSAGE_BUS_BIND = '127.0.0.1'. server/daemon.py:
+  the bus is bound to it (was '' on an AF_INET6 socket: every interface).
+- multinode/server/messagebus.py: the listener picks AF_INET6 only when the
+  host contains ':'; the standalone `--bind` default is 127.0.0.1 (was `::`).
+- multinode/messages.py: BUILD, ACTION, LOAD and RESOLVE commands freeze their
+  configurations as SanitizedBuildConfiguration (no user, entitlement,
+  rmakeUser). ResolveJob.__freeze__ itself is unchanged.
+- node/nodecfg.py: `reposUser` (same syntax as serverrc). multinode/
+  workernode.py: the node adds its reposUser to each received configuration.
+- multinode/server/dispatcher.py: nodeDisconnected reports every command the
+  node still had as errored, naming the node (new DispatcherNodeClient.
+  commandLost); NodeList.remove returns (node, commands) and no longer crashes
+  for an unknown session.
+- multinode/server/builderproxy.py: a second status for a settled command was
+  a KeyError (the membership check came after the lookup); now it is ignored.
+
+### Security findings
+
+1. The message bus neither authenticates nor encrypts. ConnectionRequest
+   carries user and password headers, but messagebus.handleMessage and
+   completeConnection never check them; the transport is plain TCP; any
+   registered session can subscribe to any destination. Any local process can
+   connect, register as a worker node, subscribe to the command and event
+   channels and read build commands (recipes, job configurations, trove
+   data), or publish forged command status and events to fail or corrupt
+   jobs. Binding to loopback (done here) limits this to local users;
+   deployments with messageBusHost set expose it on the network. Recommend a
+   per-node shared secret or mTLS session authentication plus TLS before any
+   multi-host use. Not implemented in 6.7.
+2. Residual: getRepositoryInfo still returns the internal repository account
+   (`rmake`) to any client of the Unix socket, because `rmake build` commits
+   the recipe source to the internal repository with it (the `anonymous`
+   account there is read-only and absent over SSL). Any local user who can
+   reach the socket has write access to the internal repository. Options:
+   (i) as now (recommended); (ii) the server commits sources for the client
+   (large change); (iii) anonymous write on the internal repository (weakens
+   it, not recommended).
+3. The node's configuration (noderc) now holds repository passwords. It must
+   be 0600 and owned by the node's user.
