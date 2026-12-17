@@ -26,7 +26,7 @@ import signal
 import tempfile
 import time
 import traceback
-import urllib
+import urllib.request, urllib.parse, urllib.error
 from conary.conaryclient import cmdline
 from conary.deps import deps
 from conary import conaryclient
@@ -293,7 +293,7 @@ class RmakeHelper(rephelp.RepositoryHelper, PluginTest):
             if foundPid:
                 self.messageBusPid = None
                 raise RuntimeError('MessageBus died')
-        for nodeId, pid in self.nodes.items():
+        for nodeId, pid in list(self.nodes.items()):
             foundPid, status = os.waitpid(pid, os.WNOHANG)
             if foundPid:
                 del self.nodes[nodeId]
@@ -327,7 +327,7 @@ class RmakeHelper(rephelp.RepositoryHelper, PluginTest):
         if self.mockRbuilder:
             self._kill(self.mockRbuilder.pid)
 
-        for nodeId in self.nodes.keys():
+        for nodeId in list(self.nodes.keys()):
             self.stopNode(nodeId)
         logger.shutdown()
 
@@ -341,7 +341,7 @@ class RmakeHelper(rephelp.RepositoryHelper, PluginTest):
             foundPid = False
             try:
                 foundPid, status = os.waitpid(pid, os.WNOHANG)
-            except OSError, err:
+            except OSError as err:
                 pass
             else:
                 if not foundPid:
@@ -354,7 +354,7 @@ class RmakeHelper(rephelp.RepositoryHelper, PluginTest):
             for pid in list(undead):
                 try:
                     foundPid, status = os.waitpid(pid, os.WNOHANG)
-                except OSError, err:
+                except OSError as err:
                     pass
                 if foundPid:
                     undead.remove(pid)
@@ -365,7 +365,7 @@ class RmakeHelper(rephelp.RepositoryHelper, PluginTest):
                 try:
                     os.kill(pid, signal.SIGKILL)
                     os.waitpid(pid, 0)
-                except OSError, err:
+                except OSError as err:
                     if err.errno != errno.ESRCH:
                         raise
                     # No such process
@@ -411,7 +411,7 @@ class RmakeHelper(rephelp.RepositoryHelper, PluginTest):
         global _proxy
         self.proxy = _proxy
         if self.servers.servers[serverIdx]:
-            url = self.servers.servers[serverIdx].getMap().values()[0]
+            url = list(self.servers.servers[serverIdx].getMap().values())[0]
             self.rmakeCfg.reposUrl = url
             self.buildCfg.reposName = self.rmakeCfg.reposName
             self.servers.servers[serverIdx].setNeedsReset()
@@ -423,7 +423,7 @@ class RmakeHelper(rephelp.RepositoryHelper, PluginTest):
 
         # make sure repository map is up to date
         self.cfg.repositoryMap.update(self.servers.getMap())
-        url = self.servers.servers[serverIdx].getMap().values()[0]
+        url = list(self.servers.servers[serverIdx].getMap().values())[0]
         self.rmakeCfg.reposUrl = url
         self.buildCfg.reposName = self.rmakeCfg.reposName
         return conaryclient.ConaryClient(self.cfg).getRepos()
@@ -440,7 +440,7 @@ class RmakeHelper(rephelp.RepositoryHelper, PluginTest):
         pidFound = False
         try:
             pidFound, status = os.waitpid(self.rmakeServerPid, os.WNOHANG)
-        except OSError, err:
+        except OSError as err:
             if err == errno.ESEARCH:
                 died = 'Pid already dead.'
             else:
@@ -472,8 +472,8 @@ class RmakeHelper(rephelp.RepositoryHelper, PluginTest):
                             logDir + '/messages/standalone_messagebus')
                 mb.serve_forever()
                 os._exit(0)
-            except Exception, err:
-                print "Server died: %s" % traceback.format_exc()
+            except Exception as err:
+                print("Server died: %s" % traceback.format_exc())
                 os._exit(1)
 
     def getAdminClient(self, messageBusPort=None):
@@ -514,8 +514,8 @@ class RmakeHelper(rephelp.RepositoryHelper, PluginTest):
             buildCfg = self.buildCfg
         self.rmakeCfg.rmakeUrl = uri
         if protocol != 'unix':
-            protocol, host = urllib.splittype(uri)
-            host, rest = urllib.splithost(host)
+            protocol, host = urllib.parse.splittype(uri)
+            host, rest = urllib.parse.splithost(host)
             clientUri = '%s://%s:%s@%s%s' % (protocol, 'test', 'foo', host, rest)
         else:
             clientUri = uri
@@ -555,7 +555,7 @@ class RmakeHelper(rephelp.RepositoryHelper, PluginTest):
     def getNodeCfg(self, port=None):
         from rmake.node import nodecfg
         nodeCfg = nodecfg.NodeConfiguration(False)
-        for item, value in self.rmakeCfg.iteritems():
+        for item, value in self.rmakeCfg.items():
             if item in nodeCfg:
                 nodeCfg[item] = value
             nodeCfg.buildFlavors = [deps.parseFlavor('is:x86')]
@@ -803,13 +803,16 @@ class RmakeHelper(rephelp.RepositoryHelper, PluginTest):
             def getFailureReason(self, jobId, name, version, flavor, context=''):
                 return self._troveFailed[(jobId, (name, version, flavor, context))]
 
-            def troveBuilding(self, (jobId, troveTuple), pid, settings):
+            def troveBuilding(self, jobTroveTuple, pid, settings):
+                (jobId, troveTuple) = jobTroveTuple
                 self._troveBuilding[jobId, troveTuple] = pid
 
-            def troveBuilt(self, (jobId, troveTuple), binaryTroveList):
+            def troveBuilt(self, jobTroveTuple, binaryTroveList):
+                (jobId, troveTuple) = jobTroveTuple
                 self._troveBuilt[jobId, troveTuple] = binaryTroveList
 
-            def troveFailed(self, (jobId, troveTuple), failureReason):
+            def troveFailed(self, jobTroveTuple, failureReason):
+                (jobId, troveTuple) = jobTroveTuple
                 self._troveFailed[jobId, troveTuple] = failureReason
 
             def poll(self):

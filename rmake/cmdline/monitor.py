@@ -91,13 +91,16 @@ class StatusSubscriber(subscriber.Subscriber):
     def _jobLogUpdated(self, jobId, state, status):
         pass
 
-    def _troveStateUpdated(self, (jobId, troveTuple), state, status):
+    def _troveStateUpdated(self, jobTroveTuple, state, status):
+        (jobId, troveTuple) = jobTroveTuple
         pass
 
-    def _troveLogUpdated(self, (jobId, troveTuple), state, status):
+    def _troveLogUpdated(self, jobTroveTuple, state, status):
+        (jobId, troveTuple) = jobTroveTuple
         pass
 
-    def _trovePreparingChroot(self, (jobId, troveTuple), host, path):
+    def _trovePreparingChroot(self, jobTroveTuple, host, path):
+        (jobId, troveTuple) = jobTroveTuple
         pass
 
 
@@ -174,7 +177,7 @@ class JobLogDisplay(_AbstractDisplay):
         if now - self.lastLogPoll < 1:
             return
         self.lastLogPoll = now
-        for (jobId, troveTuple), (mark, tail) in self.buildingTroves.items():
+        for (jobId, troveTuple), (mark, tail) in list(self.buildingTroves.items()):
             if not tail:
                 continue
             try:
@@ -205,7 +208,8 @@ class JobLogDisplay(_AbstractDisplay):
     def _jobLogUpdated(self, jobId, state, status):
         self._msg('[%d] %s' % (jobId, status))
 
-    def _troveStateUpdated(self, (jobId, troveTuple), state, status):
+    def _troveStateUpdated(self, jobTroveTuple, state, status):
+        (jobId, troveTuple) = jobTroveTuple
         isBuilding = (state in (buildtrove.TROVE_STATE_BUILDING,
                                 buildtrove.TROVE_STATE_RESOLVING))
         state = buildtrove._getStateName(state)
@@ -217,11 +221,13 @@ class JobLogDisplay(_AbstractDisplay):
         else:
             self._stopTailing(jobId, troveTuple)
 
-    def _troveLogUpdated(self, (jobId, troveTuple), state, status):
+    def _troveLogUpdated(self, jobTroveTuple, state, status):
+        (jobId, troveTuple) = jobTroveTuple
         state = buildtrove._getStateName(state)
         self._msg('[%d] - %s - %s' % (jobId, troveTuple[0], status))
 
-    def _trovePreparingChroot(self, (jobId, troveTuple), host, path):
+    def _trovePreparingChroot(self, jobTroveTuple, host, path):
+        (jobId, troveTuple) = jobTroveTuple
         if host == '_local_':
             msg = 'Chroot at %s' % path
         else:
@@ -236,7 +242,7 @@ class JobLogDisplay(_AbstractDisplay):
                 break
             logMark += len(newLogs)
             for (timeStamp, message, args) in newLogs:
-                print '[%s] [%s] - %s' % (timeStamp, jobId, message)
+                print('[%s] [%s] - %s' % (timeStamp, jobId, message))
 
         BUILDING = buildtrove.TROVE_STATE_BUILDING
         troveTups = self.client.listTrovesByState(jobId, BUILDING).get(BUILDING, [])

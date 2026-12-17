@@ -168,7 +168,8 @@ class rMakeClient(object):
         """
         isBuilding, wrappedData, mark = self.proxy.getTroveBuildLog(jobId,
                                                               troveTuple, mark)
-        return isBuilding, wrappedData.data, mark
+        # The log is bytes on the wire; callers display it as text.
+        return isBuilding, wrappedData.data.decode('utf-8', 'replace'), mark
 
     def getJob(self, jobId, withTroves=True, withConfigs=False):
         """
@@ -251,10 +252,10 @@ class rMakeClient(object):
         """
         jobIds = []
         finalMap = []
-        for jobId, troveMap in commitMap.items():
+        for jobId, troveMap in list(commitMap.items()):
             troveMap = [ (freeze('troveContextTuple', x[0]),
                           freeze('troveTupleList', x[1]))
-                          for x in troveMap.items() ]
+                          for x in list(troveMap.items()) ]
             finalMap.append(troveMap)
             jobIds.append(jobId)
         self.proxy.commitSucceeded(jobIds, finalMap)

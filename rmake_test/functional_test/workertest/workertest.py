@@ -46,7 +46,7 @@ class WorkerTest(rmakehelp.RmakeHelper):
         trv = self.addComponent('empty:source=1',
                                 [('empty.recipe', emptyRecipe)])
         job = self.newJob(trv)
-        trv = job.iterTroves().next()
+        trv = next(job.iterTroves())
         w = worker.Worker(self.rmakeCfg, log)
 
         b = mock.MockObject()
@@ -56,7 +56,7 @@ class WorkerTest(rmakehelp.RmakeHelper):
         while not trv.isFailed():
             w.serve_once()
         reason = trv.getFailureReason()
-        self.assertEquals(str(reason), 'Failed while building: Error building recipe empty:source=/localhost@rpl:linux/1-1[]: Check logs')
+        self.assertEqual(str(reason), 'Failed while building: Error building recipe empty:source=/localhost@rpl:linux/1-1[]: Check logs')
         time.sleep(.2)
 
     def testBuildPrep(self):

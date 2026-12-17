@@ -18,13 +18,13 @@
 # XML-RPC transport over unix domain sockets
 
 import os
-import httplib
-import xmlrpclib
+import http.client
+import xmlrpc.client
 import socket
-import BaseHTTPServer
-import SocketServer
-import SimpleXMLRPCServer
-import urllib
+import http.server
+import socketserver
+import xmlrpc.server
+import urllib.request, urllib.parse, urllib.error
 import sys
 from rmake.lib import xmlrpc_null
 
@@ -32,39 +32,32 @@ from rmake.lib import xmlrpc_null
 BUFSIZE = 1024 * 2
 
 # client implementation
-class UnixDomainHTTPConnection(httplib.HTTPConnection):
-    def _set_hostport(self, path, port=None):
-        # set the host, which in our case is a path to the unix domain socket
+class UnixDomainHTTPConnection(http.client.HTTPConnection):
+    def _get_hostport(self, path, port):
+        # the "host" is a path to the unix domain socket
         self.path = path
 
         # Dummies for http code (used in request headers)
-        self.host = 'localhost.localdomain'
-        self.port = 80
+        return 'localhost.localdomain', 80
 
     def connect(self):
         try:
             self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
             if self.debuglevel > 0:
-                print "connect: %s" % self.path
+                print("connect: %s" % self.path)
             self.sock.connect(self.path)
-        except socket.error, msg:
+        except socket.error as msg:
             if self.debuglevel > 0:
-                print 'connect fail:', self.path
+                print('connect fail:', self.path)
             if self.sock:
                 self.sock.close()
             raise
 
-class UnixDomainHTTP(httplib.HTTP):
-    _connection_class = UnixDomainHTTPConnection
-
-    def __init__(self, path):
-        self._setup(self._connection_class(path))
-
-class UnixDomainTransport(xmlrpclib.Transport):
+class UnixDomainTransport(xmlrpc.client.Transport):
     def make_connection(self, path):
-        return UnixDomainHTTP(path)
+        return UnixDomainHTTPConnection(path)
 
-class ShimTransport(xmlrpclib.Transport):
+class ShimTransport(xmlrpc.client.Transport):
     """
     Transport that simply unfreezes the data and passes it to the
     shimmed object.
@@ -84,19 +77,19 @@ class ShimTransport(xmlrpclib.Transport):
         self._response = response
 
 
-class ServerProxy(xmlrpclib.ServerProxy):
+class ServerProxy(xmlrpc.client.ServerProxy):
     def __init__(self, uri, transport=None, encoding=None, verbose=0,
                  allow_none=0):
         if isinstance(uri, str):
-            type, url = urllib.splittype(uri)
+            type, url = urllib.parse.splittype(uri)
             # if we're using a protocol that xmlrpclib.ServerProxy supports,
             # simply fall back to it.
             if type in ('http', 'https'):
-                xmlrpclib.ServerProxy.__init__(self, uri, transport, encoding,
+                xmlrpc.client.ServerProxy.__init__(self, uri, transport, encoding,
                                                verbose, allow_none)
                 return
             if type != 'unix':
-                raise IOError, 'unsupported XML-RPC protocol'
+                raise IOError('unsupported XML-RPC protocol')
 
             if transport is None:
                 transport = UnixDomainTransport()
@@ -120,31 +113,31 @@ class ServerProxy(xmlrpclib.ServerProxy):
 
 # server implementation
 
-class UnixDomainHTTPRequestHandler(BaseHTTPServer.BaseHTTPRequestHandler):
+class UnixDomainHTTPRequestHandler(http.server.BaseHTTPRequestHandler):
     def address_string(self):
         return self.client_address
 
     def log_request(self, *args, **kw):
         if self.server.logRequests:
-            BaseHTTPServer.BaseHTTPRequestHandler.log_request(self, *args, **kw)
+            http.server.BaseHTTPRequestHandler.log_request(self, *args, **kw)
 
 class UnixDomainXMLRPCRequestHandler(UnixDomainHTTPRequestHandler,
-                                 SimpleXMLRPCServer.SimpleXMLRPCRequestHandler):
+                                 xmlrpc.server.SimpleXMLRPCRequestHandler):
     pass
 
-class UnixDomainXMLRPCServer(SimpleXMLRPCServer.SimpleXMLRPCDispatcher,
-                             SocketServer.UnixStreamServer):
+class UnixDomainXMLRPCServer(xmlrpc.server.SimpleXMLRPCDispatcher,
+                             socketserver.UnixStreamServer):
     def __init__(self, path,
                  requestHandler=UnixDomainXMLRPCRequestHandler,
                  logRequests=1):
         self.logRequests = logRequests
         if sys.version[0:3] == '2.4':
-            SimpleXMLRPCServer.SimpleXMLRPCDispatcher.__init__(self)
+            xmlrpc.server.SimpleXMLRPCDispatcher.__init__(self)
         else:
-            SimpleXMLRPCServer.SimpleXMLRPCDispatcher.__init__(self, False,
+            xmlrpc.server.SimpleXMLRPCDispatcher.__init__(self, False,
                                                                None)
         umask = os.umask(0)
-        SocketServer.UnixStreamServer.__init__(self, path, requestHandler)
+        socketserver.UnixStreamServer.__init__(self, path, requestHandler)
         os.umask(umask)
 
     #def server_bind(self):

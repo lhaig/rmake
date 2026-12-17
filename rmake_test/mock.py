@@ -1,4 +1,4 @@
-#!/usr/bin/python2.4
+#!/usr/bin/python3
 #
 # Copyright (c) SAS Institute Inc.
 #
@@ -210,7 +210,7 @@ class MockManager(object):
             this class.
         """
         self.enable(name)
-        func = getattr(self.superClass, name).im_func
+        func = getattr(self.superClass, name).__func__
         method = new.instancemethod(func, self.obj, self.obj.__class__)
         object.__setattr__(self.obj, name, method)
 
@@ -231,7 +231,7 @@ class MockManager(object):
             return name in self._enabled
 
     def set(self, **kw):
-        for key, value in kw.iteritems():
+        for key, value in kw.items():
             self._enabled.add(key)
             setattr(self.obj, key, value)
 
@@ -345,7 +345,7 @@ def attach(obj):
 _NO_RETURN_VALUE = object()
 
 def mockMethod(method, returnValue=_NO_RETURN_VALUE):
-    self = method.im_self
+    self = method.__self__
     name = method.__name__
     origMethod = getattr(self, name)
     newMethod = MockObject()
@@ -358,8 +358,8 @@ def mockMethod(method, returnValue=_NO_RETURN_VALUE):
     return getattr(self, name)
 
 def mockFunction(function, returnValue=_NO_RETURN_VALUE):
-    module = sys.modules[function.func_globals['__name__']]
-    name = function.func_name
+    module = sys.modules[function.__globals__['__name__']]
+    name = function.__name__
     origFunction = getattr(module, name)
     newFunction = MockObject()
     setattr(module, name, newFunction)
@@ -388,7 +388,7 @@ def unmockAll():
 def mockClass(class_, *args, **kw):
     commands = []
     runInit = kw.pop('mock_runInit', False)
-    for k, v in kw.items():
+    for k, v in list(kw.items()):
         if k.startswith('mock_'):
             if not isinstance(v, (list, tuple)):
                 v = [v]
@@ -421,5 +421,5 @@ def replaceFunctionOnce(obj, attr, newFn):
         restore()
         return newFn(*args, **kw)
     setattr(obj, attr, fun)
-    fun.func_name = attr
+    fun.__name__ = attr
     fun.restore = restore

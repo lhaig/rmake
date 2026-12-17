@@ -261,7 +261,7 @@ class CmdLineTest(rmakehelp.RmakeHelper):
     def testConfigFiles(self):
         def checkBuildConfig(**cfgDict):
             def _checkBuildConfig(self, client, *args, **kw):
-                for key, value in cfgDict.items():
+                for key, value in list(cfgDict.items()):
                     if key == 'installLabelPath':
                         assert([ str(x) for x in client.buildConfig[key]] == value)
                     elif key == 'user':
@@ -545,14 +545,14 @@ class CmdLineTest(rmakehelp.RmakeHelper):
             client.rMakeClient.addRepositoryInfo = lambda *a, **kw: None
             try:
                 main.RmakeMain().main(['rmake', 'query', 'foo'] + params)
-            except errors.ParseError, err:
+            except errors.ParseError as err:
                 assert(str(err) == 'Not a valid jobId or UUID: foo')
             else:
                 assert(0)
             try:
                 main.RmakeMain().main(['rmake', 'build', 'foo', 
                                        '--flavor', '!flav*'] + params)
-            except errors.ParseError, err:
+            except errors.ParseError as err:
                 assert(str(err) == "Invalid flavor: '!flav*'")
             else:
                 assert(0)
@@ -562,7 +562,7 @@ class CmdLineTest(rmakehelp.RmakeHelper):
     def testContextConfigFiles(self):
         def checkBuildConfig(**cfgDict):
             def _checkBuildConfig(self, client, *args, **kw):
-                for key, value in cfgDict.items():
+                for key, value in list(cfgDict.items()):
                     assert(str(client.buildConfig[key]) == value)
             return _checkBuildConfig
 
@@ -594,7 +594,7 @@ installLabelPath foo.rpath.org@rpl:devel
     def testContextOverride(self):
         def checkBuildConfig(**cfgDict):
             def _checkBuildConfig(self, client, *args, **kw):
-                for key, value in cfgDict.items():
+                for key, value in list(cfgDict.items()):
                     value = eval(value)
                     assert(client.buildConfig[key] == value)
             return _checkBuildConfig
@@ -629,6 +629,6 @@ resolveTroves []
 
 def checkBuildConfig(**cfgDict):
     def _checkBuildConfig(client, *args, **kw):
-        for key, value in cfgDict.items():
+        for key, value in list(cfgDict.items()):
             assert(client.buildConfig[key] == value)
     return _checkBuildConfig

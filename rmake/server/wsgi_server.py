@@ -42,7 +42,7 @@ class WSGIApplication(object):
     def __call__(self, environ, start_response):
         # gunicorn likes to umask(0) when daemonizing, so put back something
         # reasonable if that's the case.
-        oldUmask = os.umask(022)
+        oldUmask = os.umask(0o22)
         if oldUmask != 0:
             os.umask(oldUmask)
         request = self.requestFactory(environ)
@@ -54,7 +54,7 @@ class WSGIApplication(object):
             else:
                 # Looks like a vanilla WSGI iterable
                 return response
-        except exc.HTTPException, err:
+        except exc.HTTPException as err:
             # webob exception response
             return err(environ, start_response)
         except:
@@ -118,16 +118,16 @@ class WSGIApplication(object):
     def _makeError(self, request, status, *lines):
         self.logger.error("[%s]: %s: %s", request.remote_addr, str(status),
                 lines[0])
-        body = "ERROR: " + '\r\n'.join(lines) + '\r\n'
+        body = ("ERROR: " + '\r\n'.join(lines) + '\r\n').encode('utf-8')
         return self.responseFactory(body=body, status=status,
                 content_type='text/plain')
 
     def handleError(self, request, exc_info, start_response):
         self.logger.error("Unhandled error in RPC:", exc_info=exc_info)
         response = self.responseFactory(
-                "<h1>500 Internal Server Error</h1>\r\n"
-                "<p>An unexpected error occurred on the server. Consult the "
-                "server error logs for details.\r\n",
+                b"<h1>500 Internal Server Error</h1>\r\n"
+                b"<p>An unexpected error occurred on the server. Consult the "
+                b"server error logs for details.\r\n",
             status='500 Internal Server Error',
             content_type='text/html')
         start_response(response.status, response.headerlist, exc_info)

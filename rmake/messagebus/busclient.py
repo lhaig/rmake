@@ -20,7 +20,7 @@
 
     Aynchronous client to the mesage bus, handles the message bus protocol.
 """
-import asyncore
+from rmake.lib import _asyncore as asyncore
 import errno
 import fcntl
 import logging
@@ -243,7 +243,7 @@ class _SessionClient(asyncore.dispatcher):
            self.connected = True
            self.connectionStart = None
            return
-        except socket.error, err:
+        except socket.error as err:
             if err.args[0] != errno.ECONNREFUSED:
                 raise
         if self.connectionTimeout == -1:
@@ -340,7 +340,7 @@ class _SessionClient(asyncore.dispatcher):
         self.del_channel()
         try:
             self.socket.close()
-        except socket.error, error:
+        except socket.error as error:
             if error.args[0] not in (errno.ENOTCONN, errno.EBADF):
                 raise
         if self.connectionTimeout and not self.closing:

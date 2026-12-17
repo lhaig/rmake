@@ -163,7 +163,7 @@ class ServerLogger(Logger):
 
     def logRPCDetails(self, methodname, **kw):
         params = []
-        for param, value in kw.items():
+        for param, value in list(kw.items()):
             value = str(value)
             if len(value) > self.maxParamLength:
                 value = value[:self.maxParamLength] + '<truncated>'

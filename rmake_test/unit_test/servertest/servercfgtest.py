@@ -1,4 +1,4 @@
-#!/usr/bin/python
+#!/usr/bin/python3
 #
 # Copyright (c) SAS Institute Inc.
 #
@@ -28,12 +28,12 @@ from conary.lib import cfgtypes
 class CfgChrootCacheTest(rmakehelp.RmakeHelper):
     def testCfgChrootCache(self):
         c = servercfg.CfgChrootCache()
-        self.failUnlessEqual(c.parseString('local /path/to/cache'),
+        self.assertEqual(c.parseString('local /path/to/cache'),
                              ('local', '/path/to/cache'))
-        self.failUnlessRaises(cfgtypes.ParseError, c.parseString, 'foo')
-        self.failUnlessRaises(cfgtypes.ParseError, c.parseString, 'foo bar baz bork')
+        self.assertRaises(cfgtypes.ParseError, c.parseString, 'foo')
+        self.assertRaises(cfgtypes.ParseError, c.parseString, 'foo bar baz bork')
 
-        self.failUnlessEqual(c.format(('local', '/path/to/cache')),
+        self.assertEqual(c.format(('local', '/path/to/cache')),
                              'local /path/to/cache')
 
 class rMakeBuilderConfigurationTest(rmakehelp.RmakeHelper):
@@ -41,14 +41,14 @@ class rMakeBuilderConfigurationTest(rmakehelp.RmakeHelper):
         c = servercfg.rMakeBuilderConfiguration()
 
         # test no setting
-        self.failUnlessEqual(c.getChrootCache(), None)
-        self.failUnlessEqual(c._getChrootCacheDir(), None)
+        self.assertEqual(c.getChrootCache(), None)
+        self.assertEqual(c._getChrootCacheDir(), None)
 
         # test a valid setting
         c.configLine('chrootcache local /path/to/cache')
         chrootCache = c.getChrootCache()
-        self.failUnless(isinstance(chrootCache, chrootcache.LocalChrootCache))
-        self.failUnlessEqual(c._getChrootCacheDir(), '/path/to/cache')
+        self.assertTrue(isinstance(chrootCache, chrootcache.LocalChrootCache))
+        self.assertEqual(c._getChrootCacheDir(), '/path/to/cache')
 
         # test checkBuildSanity - need to mock out some bits for that
         def getpwuid(*args):
@@ -60,7 +60,7 @@ class rMakeBuilderConfigurationTest(rmakehelp.RmakeHelper):
         mock.replaceFunctionOnce(pwd, 'getpwuid', getpwuid)
         mock.mockMethod(c._checkDir, True)
         c.checkBuildSanity()
-        self.failUnlessEqual(c._checkDir._mock.calls,
+        self.assertEqual(c._checkDir._mock.calls,
                              [
             (('buildDir', '/var/rmake'), ()),
             (('chroot dir (subdirectory of buildDir)', '/var/rmake/chroots', 'rmake', 448), ()),
@@ -73,8 +73,8 @@ class rMakeBuilderConfigurationTest(rmakehelp.RmakeHelper):
         try:
             c.getChrootCache()
             self.fail('exception expected was not raised')
-        except Exception, e:
-            self.failUnless(isinstance(e, errors.RmakeError))
+        except Exception as e:
+            self.assertTrue(isinstance(e, errors.RmakeError))
             start = "Unknown chroot cache type of 'unknown' specified. Valid types are:"
             if not str(e).startswith(start):
                 self.fail("%r should start with %r" % (str(e), start))
@@ -85,4 +85,4 @@ class rMakeBuilderConfigurationTest(rmakehelp.RmakeHelper):
         contacting the repository.
         """
         cfg = servercfg.rMakeConfiguration()
-        self.assertEquals(cfg.hostName, 'localhost')
+        self.assertEqual(cfg.hostName, 'localhost')

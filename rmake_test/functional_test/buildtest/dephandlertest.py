@@ -114,7 +114,8 @@ class BuildJobWrapper:
             cfg.resolveTroveTups[-1].append(trv.getNameVersionFlavor())
         return trv
 
-    def addResolveComp(self, (trv, cs), newGroup=False):
+    def addResolveComp(self, trvAndChangeSet, newGroup=False):
+        (trv, cs) = trvAndChangeSet
         repos = self.test.openRepository()
         repos.commitChangeSet(cs)
         if newGroup or not self.cfg.resolveTroves:
@@ -1285,7 +1286,7 @@ class DepHandlerTest(rmakehelp.RmakeHelper):
         try:
             wrapper.prepareForBuild()
             assert(0)
-        except Exception, err:
+        except Exception as err:
             assert(str(err) == 'Error adding buildreqs to a:source: AssertionError: ')
             assert(a.isFailed())
 

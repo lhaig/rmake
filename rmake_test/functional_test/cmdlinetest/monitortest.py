@@ -147,7 +147,7 @@ class MonitorTest(rmakehelp.RmakeHelper):
         alog.write('Log2\n')
         alog.flush()
         _checkLog(m, 'Log2\n')
-        u = unichr(40960) + u'abcd' + unichr(1972) + '\n'
+        u = chr(40960) + 'abcd' + chr(1972) + '\n'
         alog.write(u.encode('utf-8'))
         alog.flush()
         _checkLog(m, '\xea\x80\x80abcd\xde\xb4\n')

@@ -15,7 +15,7 @@
 #
 
 
-import StringIO
+import io
 from rmake.lib import xmlrpc_null
 
 
@@ -30,7 +30,7 @@ class MessageHeaders(object):
 
     def __str__(self):
         lines = []
-        for key, value in sorted(self.__dict__.iteritems()):
+        for key, value in sorted(self.__dict__.items()):
             if key.startswith('_'):
                 continue
             lines.append('%s: %s\n' % (key, value))
@@ -90,8 +90,7 @@ class MessageTypeRegistrar(type):
         _messageTypes[self.messageType] = self
 
 
-class _Message:
-    __metaclass__ = MessageTypeRegistrar
+class _Message(metaclass=MessageTypeRegistrar):
     messageType = 'UNKNOWN'
     def __init__(self, *args, **kw):
         self.headers = MessageHeaders()
@@ -159,12 +158,12 @@ class _Message:
 
     def payloadToDict(self):
         return dict((x[0], x[1]) for x in 
-                     self.payload.__dict__.iteritems() if not x[0][0] == '_')
+                     self.payload.__dict__.items() if not x[0][0] == '_')
 
     def getPayloadStream(self):
         if not self.payload.getStream():
             frz = self.payloadToString()
-            s = StringIO.StringIO()
+            s = io.BytesIO()
             s.write(frz)
             s.seek(0, 0)
             self.payload.setStream(s, len(frz))
@@ -175,7 +174,7 @@ class _Message:
         return self.payload.getStreamSize()
 
     def updateHeaders(self, dict):
-        for key, value in dict.iteritems():
+        for key, value in dict.items():
             if value != None:
                 setattr(self.headers, key, value)
 

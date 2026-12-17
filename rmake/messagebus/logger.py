@@ -82,6 +82,6 @@ class MessageBusLogger(logger.ServerLogger):
         if fromSession:
             m.headers.sessionId = fromSession.sessionId
         txt = ' '*4 + '\n    '.join(str(m).split('\n'))
-        txt += ' '*4 + '\n    '.join(m.getPayloadStream().read().split('\n'))
+        txt += ' '*4 + '\n    '.join(m.getPayloadStream().read().decode('utf-8', 'replace').split('\n'))
         txt = 'Received Message:\n' + txt
         self.messageLogger.info(txt)

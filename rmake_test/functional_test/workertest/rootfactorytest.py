@@ -111,9 +111,9 @@ class ChrootTest(rmakehelp.RmakeHelper):
         expectedHash = 'db8d1e90e0de24619ee548fb54f2d64f36e5e0c9'
         expectedPath = '%s/%s.tar.gz' % (chrootCache, expectedHash)
         actualHash = os.listdir(chrootCache)[0].split('.')[0]
-        self.failUnlessEqual(actualHash, expectedHash)
+        self.assertEqual(actualHash, expectedHash)
         # make sure the chroot was cached
-        self.failUnless(os.path.exists(expectedPath))
+        self.assertTrue(os.path.exists(expectedPath))
         # make sure the chroot gets used
         def updateChangeSet(*args, **kw):
             self.fail('updateChangeSet should not have been called at all')
@@ -138,7 +138,7 @@ class ChrootTest(rmakehelp.RmakeHelper):
         args = []
         factory.start(forkCommand=lambda: 0)
         socketPath = factory.socketPath[len(factory.getRoot()):]
-        self.assertEquals(args[1:], [factory.getRoot(), socketPath])
+        self.assertEqual(args[1:], [factory.getRoot(), socketPath])
 
         # With chroot caps
         self.rmakeCfg.configLine('chrootCaps True')
@@ -148,7 +148,7 @@ class ChrootTest(rmakehelp.RmakeHelper):
         args = []
         factory.start(forkCommand=lambda: 0)
         socketPath = factory.socketPath[len(factory.getRoot()):]
-        self.assertEquals(args[1:], [factory.getRoot(), socketPath,
+        self.assertEqual(args[1:], [factory.getRoot(), socketPath,
             '--chroot-caps'])
 
     def testChrootFactory(self):
@@ -182,18 +182,18 @@ class ChrootTest(rmakehelp.RmakeHelper):
 
         trv1 = self.addComponent('test1:runtime', '1.0', '',
                                  [('/usr/bin/test1',
-                                  rephelp.RegularFile(contents='#!/bin/sh', perms=0755))])
+                                  rephelp.RegularFile(contents='#!/bin/sh', perms=0o755))])
         trv2 = self.addCollection('test1', '1.0', [':runtime'])
         trv3 = self.addComponent('test2:runtime', '1.0', '',
                                  [('/usr/bin/test2',
-                                   rephelp.RegularFile(contents='#!/bin/sh', perms=0755))])
+                                   rephelp.RegularFile(contents='#!/bin/sh', perms=0o755))])
         trv4 = self.addComponent('testunreadable:runtime', '1.0', '',
             [('/usr/untraverseable',
-              rephelp.Directory(perms=0700)),
+              rephelp.Directory(perms=0o700)),
              ('/usr/symlink',
               rephelp.Symlink(target='/usr/untraverseable')),
              ('/usr/untraverseable/unreadable',
-              rephelp.RegularFile(perms=0600))])
+              rephelp.RegularFile(perms=0o600))])
 
         mgr = rootmanager.ChrootManager(self.rmakeCfg)
         jobList = [ (x[0], (None, None), (x[1], x[2]), False) for x in 
@@ -214,9 +214,9 @@ class ChrootTest(rmakehelp.RmakeHelper):
             assert(result)
             assert result.isBuildSuccess(), repr(result.getFailureReason())
             untraverseable = mgr.baseDir + '/testBuildReqs/usr/untraverseable'
-            self.assertEquals(stat.S_IMODE(os.stat(untraverseable).st_mode), 0705)
+            self.assertEqual(stat.S_IMODE(os.stat(untraverseable).st_mode), 0o705)
             unreadable = untraverseable + '/unreadable'
-            self.assertEquals(stat.S_IMODE(os.stat(unreadable).st_mode), 0604)
+            self.assertEqual(stat.S_IMODE(os.stat(unreadable).st_mode), 0o604)
             cs = changeset.ChangeSetFromFile(result.getChangeSetFile())
             trvCs = [ x for x in cs.iterNewTroveList()
                      if x.getName() == 'testBuildReqs:runtime'][0]
@@ -259,18 +259,18 @@ class ChrootTest(rmakehelp.RmakeHelper):
 
         trv1 = self.addComponent('test1:runtime', '1.0', '',
                                  [('/usr/bin/test1',
-                                  rephelp.RegularFile(contents='#!/bin/sh', perms=0755))])
+                                  rephelp.RegularFile(contents='#!/bin/sh', perms=0o755))])
         trv2 = self.addCollection('test1', '1.0', [':runtime'])
         trv3 = self.addComponent('test2:runtime', '1.0', '',
                                  [('/usr/bin/test2',
-                                   rephelp.RegularFile(contents='#!/bin/sh', perms=0755))])
+                                   rephelp.RegularFile(contents='#!/bin/sh', perms=0o755))])
         trv4 = self.addComponent('testunreadable:runtime', '1.0', '',
             [('/usr/untraverseable',
-              rephelp.Directory(perms=0700)),
+              rephelp.Directory(perms=0o700)),
              ('/usr/symlink',
               rephelp.Symlink(target='/usr/untraverseable')),
              ('/usr/untraverseable/unreadable',
-              rephelp.RegularFile(perms=0600))])
+              rephelp.RegularFile(perms=0o600))])
 
         self.rmakeCfg.chrootUser = 'bob'
         mgr = rootmanager.ChrootManager(self.rmakeCfg)
@@ -292,9 +292,9 @@ class ChrootTest(rmakehelp.RmakeHelper):
             assert(result)
             assert result.isBuildSuccess(), repr(result.getFailureReason())
             untraverseable = mgr.baseDir + '/testBuildReqs/usr/untraverseable'
-            self.assertEquals(stat.S_IMODE(os.stat(untraverseable).st_mode), 0705)
+            self.assertEqual(stat.S_IMODE(os.stat(untraverseable).st_mode), 0o705)
             unreadable = untraverseable + '/unreadable'
-            self.assertEquals(stat.S_IMODE(os.stat(unreadable).st_mode), 0604)
+            self.assertEqual(stat.S_IMODE(os.stat(unreadable).st_mode), 0o604)
             cs = changeset.ChangeSetFromFile(result.getChangeSetFile())
             trvCs = [ x for x in cs.iterNewTroveList()
                      if x.getName() == 'testBuildReqs:runtime'][0]
@@ -349,9 +349,9 @@ class ChrootTest(rmakehelp.RmakeHelper):
         # this also checks to make sure build logging is turned on
         if len(trvHash) < 3:
             raise RuntimeError('logging turned off!')
-        self.failUnless(trvname in trvHash)
-        self.failUnless(trvname + ':data' in trvHash)
-        self.failUnless(trvname + ':debuginfo' in trvHash)
+        self.assertTrue(trvname in trvHash)
+        self.assertTrue(trvname + ':data' in trvHash)
+        self.assertTrue(trvname + ':debuginfo' in trvHash)
 
         trv = trvHash[trvname + ':data']
 
@@ -359,7 +359,7 @@ class ChrootTest(rmakehelp.RmakeHelper):
             trv.getRequires().iterDeps() ]
 
         dps.sort()
-        self.failUnlessEqual(dps,
+        self.assertEqual(dps,
                              [('perl', ('CGI', )), ('perl', ('strict',))])
 
 
@@ -397,10 +397,10 @@ class ChrootTest(rmakehelp.RmakeHelper):
             raise testsuite.SkipTestException('Cant test copy in conary when scripts dir doesnt exist')
 
         rootfact = factory.chroot
-        self.failUnless(scriptsDir in [ x[0] for x in rootfact.dirsToCopy ])
+        self.assertTrue(scriptsDir in [ x[0] for x in rootfact.dirsToCopy ])
 
         perlreqs = os.path.join(scriptsDir, 'perlreqs.pl')
-        self.failUnless(perlreqs in [ x[0] for x in rootfact.filesToCopy ])
+        self.assertTrue(perlreqs in [ x[0] for x in rootfact.filesToCopy ])
 
     def testInstallX86OnX86_64(self):
         trv = self.addComponent('foo:runtime', '1', 'is:x86 x86_64')
@@ -411,7 +411,7 @@ class ChrootTest(rmakehelp.RmakeHelper):
         mgr, factory, cfg, client = self._createRoot([trv], buildTrove,
                                                      start=False)
         db = self.openDatabase(factory.root)
-        assert(db.iterAllTroves().next() == trv.getNameVersionFlavor())
+        assert(next(db.iterAllTroves()) == trv.getNameVersionFlavor())
 
     def testBadConaryInRoot(self):
         trv = self.addComponent('conary:python', '1.0.40-1-1')
@@ -422,8 +422,8 @@ class ChrootTest(rmakehelp.RmakeHelper):
                                                          start=False,
                                                          copyInConary=False)
             assert 0, 'should have asserted'
-        except errors.RmakeError, e:
-            self.assertEquals(str(e),
+        except errors.RmakeError as e:
+            self.assertEqual(str(e),
                         'rMake requires conary version 1.1.19 or greater - tried to install version 1.0.40 in chroot')
 
         trv = self.addComponent('conary:python', '2.2-1-1')
@@ -448,8 +448,8 @@ class ChrootTest(rmakehelp.RmakeHelper):
             self._createRoot([trv1], buildTrove, start=False,
                              copyInConary=False)
             assert(0)
-        except errors.RmakeError, e:
-            self.assertEquals(str(e),
+        except errors.RmakeError as e:
+            self.assertEqual(str(e),
                               'rMake requires conary version 1.1.19 or greater - tried to install version 1.1.14 in chroot')
 
 

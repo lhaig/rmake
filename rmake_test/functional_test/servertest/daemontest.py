@@ -83,7 +83,7 @@ class DaemonTest(rmakehelp.RmakeHelper):
             try:
                 try:
                     daemon.main(['rmake-server', 'start', '-n', '--skip-default-config', '--config-file', self.workDir + '/rmakecfg'])
-                except SystemExit, err:
+                except SystemExit as err:
                     if err.code == 0:
                         os._exit(0)
             finally:
@@ -103,7 +103,7 @@ class DaemonTest(rmakehelp.RmakeHelper):
             logFile = logfile.LogFile(stopFile)
             logFile.redirectOutput()
             daemon.main(['rmake-server', 'stop', '--skip-default-config', '--config-file', self.workDir + '/rmakecfg'])
-        except SystemExit, err:
+        except SystemExit as err:
             if err.code:
                 raise
         timeSlept = 0
@@ -119,7 +119,7 @@ class DaemonTest(rmakehelp.RmakeHelper):
         logOutput = re.sub('\(serving at .*\)', '(serving at <path>)', logOutput)
         logOutput = re.sub('[0-9]+', '<#>', logOutput)
         logOutput = re.sub('using Conary in .*', 'using Conary in <path>', logOutput)
-        self.assertEquals(logOutput, '''\
+        self.assertEqual(logOutput, '''\
 [TIME] - [rmake-server] - using Conary in <path>
 [TIME] - [rmake-server] - Started repository "rmakehost" on port <#> (pid <#>)
 [TIME] - [rmake-server] - Started proxy on port <#> (pid <#>)

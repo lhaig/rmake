@@ -34,8 +34,8 @@ class CommandTest(rmakehelp.RmakeHelper):
     def _check(self, sessionClient, messageType, **headerValues):
         m = sessionClient.messageProcessor.sendMessage._mock.popCall()[0][0]
         assert(isinstance(m, messageType))
-        for key, value in headerValues.items():
-            self.assertEquals(getattr(m.headers,key), value)
+        for key, value in list(headerValues.items()):
+            self.assertEqual(getattr(m.headers,key), value)
         return m
 
     def _setupMockCommand(self, jobId, troveTup):

@@ -24,8 +24,7 @@ class _NodeTypeRegistrar(type):
         _nodeTypes[self.nodeType] = self
 
 
-class NodeType(object):
-    __metaclass__ = _NodeTypeRegistrar
+class NodeType(object, metaclass=_NodeTypeRegistrar):
     nodeType = 'UNKNOWN'
     def __init__(self):
         pass

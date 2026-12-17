@@ -77,7 +77,7 @@ class ApiProxy(rpcproxy.BaseServerProxy):
         API-aware request processing
         """
         if method not in self._methods:
-            raise ApiError, 'cannot find method %s in api' % method
+            raise ApiError('cannot find method %s in api' % method)
         methodApi = self._methods[method]
         methodVersion = methodApi.version
 
@@ -89,7 +89,7 @@ class ApiProxy(rpcproxy.BaseServerProxy):
         args = (callData,) + tuple(frozenParams)
         try:
             passed, rv = self._marshal_call(method, args)
-        except socket.error, err:
+        except socket.error as err:
             if len(err.args) == 1:
                 # M2Crypto likes to raise weird socket.error instances
                 msg = err.args[0]
@@ -134,10 +134,11 @@ class ApiServer(server.Server):
     def _serveLoopHook(self):
         pass
 
-    def _dispatch(self, methodName, (auth, responseHandler, params)):
+    def _dispatch(self, methodName, dispatchArgs):
+        (auth, responseHandler, params) = dispatchArgs
         try:
             return self._dispatch2(methodName, auth, responseHandler, params)
-        except Exception, err:
+        except Exception as err:
             responseHandler.sendResponse((False, _freezeException(err)))
 
     def _getMethod(self, methodName):
@@ -228,17 +229,17 @@ class XMLApiServer(ApiServer):
         self.uri = uri
         if uri:
             if isinstance(uri, str):
-                import urllib
-                type, url = urllib.splittype(uri)
+                import urllib.request, urllib.parse, urllib.error
+                type, url = urllib.parse.splittype(uri)
                 if type == 'unix':
                     serverObj = rpclib.UnixDomainAuthenticatedXMLRPCServer(url,
                                                             logRequests=False)
                     serverObj.setAuthMethod(rpclib.SocketAuth)
                 elif type in ('http', 'https'):
                     # path is ignored with simple server.
-                    host, path = urllib.splithost(url)
+                    host, path = urllib.parse.splithost(url)
                     if ':' in host:
-                        host, port = urllib.splitport(host)
+                        host, port = urllib.parse.splitport(host)
                         port = int(port)
                     else:
                         port = 80
@@ -274,7 +275,7 @@ class XMLApiServer(ApiServer):
     def handleRequestIfReady(self, sleepTime=0.1):
         try:
             ready, _, _ = select.select([self.server], [], [], sleepTime)
-        except select.error, err:
+        except select.error as err:
             ready = None
         if ready:
             self.server.handle_request()
@@ -284,9 +285,9 @@ class XMLApiServer(ApiServer):
 def _freezeParams(api, paramList, version):
     paramTypes = api.params[version]
     if len(paramTypes) != len(paramList):
-        raise ApiError, 'Wrong number of parameters to %s' % api
+        raise ApiError('Wrong number of parameters to %s' % api)
     rv = []
-    for paramType, param in itertools.izip(paramTypes, paramList):
+    for paramType, param in zip(paramTypes, paramList):
         if paramType is None:
             yield param
         elif isinstance(paramType , tuple):
@@ -313,7 +314,7 @@ def _freezeException(err):
         else:
             frzMethod = 'Exception'
         return frzMethod, apiutils.freeze(frzMethod, err)
-    except Exception, err2:
+    except Exception as err2:
         if frzMethod == 'Exception':
             raise
         err = err2
@@ -323,9 +324,9 @@ def _freezeException(err):
 def _thawParams(api, paramList, version):
     paramTypes = api.params[version]
     if len(paramTypes) < len(paramList):
-        raise ApiError, 'Wrong number of parameters to %s' % api
+        raise ApiError('Wrong number of parameters to %s' % api)
     rv = []
-    for paramType, param in itertools.izip(paramTypes, paramList):
+    for paramType, param in zip(paramTypes, paramList):
         if paramType is None:
             yield param
         elif isinstance(paramType, tuple):
@@ -374,7 +375,7 @@ class CallData(object):
             else:
                 rv = ''
             response = (True, rv)
-        except Exception, err:
+        except Exception as err:
             if not isinstance(err, errors.RmakeError):
                 self.logger.exception("Exception in API call:")
             response = (False, _freezeException(err))

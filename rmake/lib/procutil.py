@@ -1,4 +1,4 @@
-#!/usr/bin/python
+#!/usr/bin/python3
 #
 # Copyright (c) SAS Institute Inc.
 #
@@ -25,7 +25,8 @@ import subprocess
 def parseW():
     if not os.path.exists('/usr/bin/w'):
         return
-    p = subprocess.Popen(['/usr/bin/w', ], stdout=subprocess.PIPE)
+    p = subprocess.Popen(['/usr/bin/w', ], stdout=subprocess.PIPE,
+            universal_newlines=True)
     status = p.stdout.readline().strip().split()
 
     offset = 10
@@ -77,10 +78,10 @@ def getCpuInfo():
             cpuDict = dict( (key.strip(), val.strip()) for (key, val) in lines )
             cpus.append(CPUInfo(cpuDict["cpu MHz"], cpuDict["model name"]))
     elif os.path.exists('/usr/sbin/psrinfo'):
-        cpu_re = re.compile('.*clock\ (.*)\ MHz.*')
+        cpu_re = re.compile(r'.*clock\ (.*)\ MHz.*')
         model_re = re.compile('.*@.*')
         p = subprocess.Popen(['/usr/sbin/psrinfo', '-pv'],
-                stdout=subprocess.PIPE)
+                stdout=subprocess.PIPE, universal_newlines=True)
         out, err = p.communicate()
 
         clock = None
@@ -241,7 +242,7 @@ class MachineInformation(object):
 
     def formatMountInfo(self):
         l = []
-        for mount, part in sorted(self.mounts.iteritems()):
+        for mount, part in sorted(self.mounts.items()):
             l.append("%-20s%s" % (mount + ':', part))
         return l
 
@@ -261,9 +262,9 @@ class MachineInformation(object):
         d = self.__dict__.copy()
         d['cpus'] = [ x.__freeze__() for x in self.cpus ]
         d['mounts'] = [ (x[0], x[1].__freeze__())
-                        for x in self.mounts.items() ]
+                        for x in list(self.mounts.items()) ]
         return d
 
 
 if __name__ == "__main__":
-    print MachineInformation()
+    print(MachineInformation())

@@ -50,7 +50,7 @@ class ConaryVersion(object):
             conaryVersion = conaryVersion.split('_', 1)[0]
             # then convert to integers
             self.conaryVersion = [int(x) for x in conaryVersion.split('.')]
-        except ValueError, err:
+        except ValueError as err:
             if not self._warnedUser:
                 log.warning('nonstandard conary version "%s". '
                             'Assuming latest.'
@@ -98,8 +98,7 @@ class ConaryVersion(object):
     def requireFindGroupSources(self):
         if not self.checkVersion(minVer='1.1.21'):
             raise errors.RmakeError('rMake requires a conary version 1.1.21 or '
-                                    'greater to build group sources'
-                                    % (version, msg))
+                                    'greater to build group sources')
         return True
 
     def requireFactoryRecipeGeneration(self):
@@ -109,8 +108,7 @@ class ConaryVersion(object):
         '''
         if not self.checkVersion(minVer='2.0.26'):
             raise errors.RmakeError('rMake requires a conary version 2.0.26 or '
-                                    'greater to build factories'
-                                    % (version, msg))
+                                    'greater to build factories')
         return True
 
     def ConaryStateFromFile(self, path, repos=None, parseSource=True):

@@ -31,8 +31,8 @@ class CfgFloat(CfgType):
     def parseString(self, val):
         try:
             return float(val)
-        except ValueError, msg:
-            raise ParseError, 'expected float'
+        except ValueError as msg:
+            raise ParseError('expected float')
 
 class CfgSet(CfgList):
 

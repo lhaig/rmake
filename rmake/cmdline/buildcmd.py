@@ -80,7 +80,7 @@ def getBuildJob(buildConfig, conaryclient, troveSpecList,
     job.setMainConfig(mainConfig)
 
     baseMatchRules = mainConfig.matchTroveRule
-    for contextStr, troveSpecList in trovesByContext.iteritems():
+    for contextStr, troveSpecList in trovesByContext.items():
         contextBaseMatchRules = baseMatchRules
         if configDict and contextStr in configDict:
             cfg = configDict[contextStr]
@@ -216,7 +216,7 @@ def getTrovesToBuild(cfg, conaryclient, troveSpecList, message=None,
 
     results = repos.findTroves(cfg.buildLabel, toFind, None)
 
-    for troveSpec, troveTups in results.iteritems():
+    for troveSpec, troveTups in results.items():
         flavorList = toFind[troveSpec]
         for troveTup in troveTups:
             for flavor in flavorList:
@@ -275,7 +275,7 @@ def _filterListByMatchSpecs(reposName, matchSpecs, troveList):
                                      allowMissing=True)
     toRemove = []
     toAdd = set()
-    for matchSpec, resultList in results.iteritems():
+    for matchSpec, resultList in results.items():
         if not finalMatchSpecs[matchSpec]: # this matchSpec was prepended by
                                            # a - sign
             toAdd.update(resultList)
@@ -388,7 +388,7 @@ def _getResolveTroveTups(cfg, repos):
         allResolveTroves = itertools.chain(*cfg.resolveTroves)
         results = repos.findTroves(cfg.installLabelPath,
                                    list(allResolveTroves), cfg.flavor)
-    except Exception, err:
+    except Exception as err:
         context = cfg.context
         if not context:
             context = 'default'
@@ -466,7 +466,7 @@ def _getPathList(repos, cfg, recipePath, relative=False):
             if hasattr(recipeObj, 'loadPolicy'):
                 recipeObj.loadPolicy()
             cook._callSetup(cfg, recipeObj)
-        except (conaryerrors.ConaryError, conaryerrors.CvcError), msg:
+        except (conaryerrors.ConaryError, conaryerrors.CvcError) as msg:
             raise errors.RmakeError("could not initialize recipe: %s" % (msg))
         pathList = recipeObj.fetchLocalSources() + [recipePath ]
     if relative:
@@ -481,7 +481,8 @@ def _getPathList(repos, cfg, recipePath, relative=False):
 
 
 def _hasNullNearBeginning(fileName):
-    return '\0' in file(fileName).read(1024*1024)
+    with open(fileName, 'rb') as fobj:
+        return b'\0' in fobj.read(1024*1024)
 
 def _getConfigInfo(fileName):
     # RMK-973: it is now quite important not to mark a file as config
@@ -647,7 +648,7 @@ def _doCommit(recipePath, repos, cfg, message):
         if compat.ConaryVersion().supportsForceCommit():
             kw.update(force=True)
         rv = checkin.commit(repos, cfg, message, **kw)
-    except (conaryerrors.CvcError, conaryerrors.ConaryError), msg:
+    except (conaryerrors.CvcError, conaryerrors.ConaryError) as msg:
         raise errors.RmakeError("Could not commit changes to build"
                                 " recipe %s: %s" % (recipePath, msg))
 
@@ -707,7 +708,7 @@ def _commitRecipe(conaryclient, cfg, recipePath, message, branch=None):
                                 os.path.join(recipeDir, baseName))
                 del fileNames[baseName]
 
-        for baseName, path in fileNames.iteritems():
+        for baseName, path in fileNames.items():
             shutil.copyfile(path, os.path.join(recipeDir, baseName))
 
         if conaryCompat.stateFileVersion() > 0:
@@ -735,7 +736,7 @@ def _findSpecsForBinaryGroup(repos, reposName, cfg, groupsToFind, updateSpecs):
     results = repos.findTroves(cfg.buildLabel,
                                groupsToFind, cfg.buildFlavor)
     groupTuples = []
-    for troveSpec, troveList in results.iteritems():
+    for troveSpec, troveList in results.items():
         for troveTup in troveList:
             groupTuples.append((troveTup[0], troveTup[1], troveTup[2]))
     groupTuples = _matchUpdateRestrictions(reposName,
@@ -744,7 +745,7 @@ def _findSpecsForBinaryGroup(repos, reposName, cfg, groupsToFind, updateSpecs):
                                            updateSpecs, binaries=True)
 
     groups = repos.getTroves(groupTuples)
-    groups = dict(itertools.izip(groupTuples, groups))
+    groups = dict(zip(groupTuples, groups))
     cfg.recursedGroupTroves.extend(groupTuples)
     # line up troveSpec flavors to trovetuples
     troveSpecsByName = {}
@@ -783,7 +784,7 @@ def _findSourcesForSourceGroup(repos, reposName, cfg, groupsToFind,
     results = repos.findTroves(cfg.buildLabel, findSpecs, cfg.flavor)
     allTups = []
     groupTuples = []
-    for troveSpec, troveTupList in results.iteritems():
+    for troveSpec, troveTupList in results.items():
         flavors = findSpecs[troveSpec]
         for flavor in flavors:
             for troveTup in troveTupList:
@@ -797,7 +798,7 @@ def _findSourcesForSourceGroup(repos, reposName, cfg, groupsToFind,
 
     cfg.recursedGroupTroves = groupTuples
     troves = repos.getTroves([(x[0], x[1], deps.Flavor()) for x in groupTuples])
-    for (name, version, flavor), trv in itertools.izip(groupTuples, troves):
+    for (name, version, flavor), trv in zip(groupTuples, troves):
         localRepos = recipeutil.RemoveHostRepos(repos, reposName)
         if version.getHost() == reposName:
             realLabel = version.branch().parentBranch().label()
@@ -821,7 +822,7 @@ def displayBuildInfo(job, verbose=False, quiet=False):
         trovesByContext.setdefault(context, []).append((n,v,f))
     if not quiet:
         if '' not in trovesByContext:
-            print '\n{Default Context}\n'
+            print('\n{Default Context}\n')
             config = configDict['']
             if verbose:
                 config.setDisplayOptions(hidePasswords=True)
@@ -830,20 +831,20 @@ def displayBuildInfo(job, verbose=False, quiet=False):
                 config.displayKey('copyInConary')
                 config.displayKey('copyInConfig')
 
-    for context, troveList in sorted(trovesByContext.iteritems()):
+    for context, troveList in sorted(trovesByContext.items()):
         if not quiet:
             config = configDict[context]
             if not context:
-                print '\n{Default Context}\n'
+                print('\n{Default Context}\n')
             else:
-                print '\n{%s}\n' % context
-            print 'ResolveTroves:'
+                print('\n{%s}\n' % context)
+            print('ResolveTroves:')
             for idx, resolveTroveList in enumerate(config.resolveTroveTups):
-                print ''
+                print('')
                 for n,v,f in sorted(resolveTroveList):
-                    print '%s=%s[%s]' % (n, v, f)
-            print ''
-            print 'Configuration:'
+                    print('%s=%s[%s]' % (n, v, f))
+            print('')
+            print('Configuration:')
             config.setDisplayOptions(hidePasswords=True)
             if verbose:
                 config.display()
@@ -857,8 +858,8 @@ def displayBuildInfo(job, verbose=False, quiet=False):
                 config.displayKey('repositoryMap')
                 config.displayKey('resolveTrovesOnly')
                 config.displayKey('user')
-            print ''
-            print 'Building:'
+            print('')
+            print('Building:')
         for n,v,f in troveList:
             if f is not None and not f.isEmpty():
                 f = '[%s]' % f
@@ -868,9 +869,9 @@ def displayBuildInfo(job, verbose=False, quiet=False):
                 contextStr = '{%s}' % context
             else:
                 contextStr = ''
-            print '%s=%s/%s%s%s' % (n, v.trailingLabel(),
+            print('%s=%s/%s%s%s' % (n, v.trailingLabel(),
                                     v.trailingRevision(), f,
-                                    contextStr)
+                                    contextStr))
 
 
 def _findLatestBinariesForTroves(conaryclient, reposName, troveList):
@@ -889,5 +890,5 @@ def _findLatestBinariesForTroves(conaryclient, reposName, troveList):
                               str(troveTup[1].trailingLabel()),
                               None))
     results = repos.findTroves(None, troveSpecs, None, allowMissing=True)
-    binaryTroveList = list(itertools.chain(*results.itervalues()))
+    binaryTroveList = list(itertools.chain(*iter(results.values())))
     return binaryTroveList

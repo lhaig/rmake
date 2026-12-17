@@ -29,6 +29,7 @@ import sys
 
 from conary import conaryclient
 from conary.conaryclient import cmdline
+from conary.lib import keystore
 from conary.lib import log
 from conary.repository import trovesource
 
@@ -41,7 +42,6 @@ from rmake.cmdline import cmdutil
 from rmake.cmdline import commit
 from rmake.cmdline import monitor
 from rmake.cmdline import query
-from rmake.lib import keystore
 from rmake.server import client
 
 
@@ -120,8 +120,8 @@ class rMakeHelper(object):
         if passwd and self._setAndCheckPassword(cfg, passwd):
             return
         for x in range(3):
-            print "Please enter the password for user %r on %s" % (user,
-                    cfg.rmakeUrl)
+            print("Please enter the password for user %r on %s" % (user,
+                    cfg.rmakeUrl))
             passwd = getpass.getpass("Password: ")
             if self._setAndCheckPassword(cfg, passwd):
                 keystore.setPassword(keyDesc, passwd)
@@ -129,8 +129,8 @@ class rMakeHelper(object):
             if not passwd:
                 # User wants out but getpass eats Ctrl-C
                 break
-            print "The specified credentials were not valid."
-            print
+            print("The specified credentials were not valid.")
+            print()
         raise errors.RmakeError("Could not authenticate to remote rMake server")
 
     def _setAndCheckPassword(self, cfg, passwd):
@@ -178,7 +178,7 @@ class rMakeHelper(object):
             excludeSpecs = []
 
         self.updateBuildConfig()
-        for contextStr, jobConfig in job.getConfigDict().iteritems():
+        for contextStr, jobConfig in job.getConfigDict().items():
             if not clearBuildList:
                 troveSpecList += [ (x[0], x[1], x[2], contextStr)
                                     for x in jobConfig.buildTroveSpecs ]
@@ -246,16 +246,16 @@ class rMakeHelper(object):
     def buildJob(self, job, quiet=False):
         jobId = self.client.buildJob(job)
         if not quiet:
-            print 'Added Job %s' % jobId
+            print('Added Job %s' % jobId)
             for (n,v,f) in sorted(job.iterTroveList()):
                 if f is not None and not f.isEmpty():
                     f = '[%s]' % f
                 else:
                     f = ''
-                print '  %s=%s/%s%s' % (n, v.trailingLabel(),
-                                           v.trailingRevision(), f)
+                print('  %s=%s/%s%s' % (n, v.trailingLabel(),
+                                           v.trailingRevision(), f))
         else:
-            print jobId
+            print(jobId)
         return jobId
 
     def createBuildJob(self, troveSpecList, limitToHosts=None,
@@ -348,7 +348,7 @@ class rMakeHelper(object):
             troveSpecs = cmdline.parseTroveSpecs(troveSpecs)
             source = trovesource.SimpleTroveSource(binTroves)
             results = source.findTroves(None, troveSpecs)
-            binTroves = itertools.chain(*results.values())
+            binTroves = itertools.chain(*list(results.values()))
         jobList = [(x[0], (None, None), (x[1], x[2]), True) for x in binTroves]
         primaryTroveList = [ x for x in binTroves if ':' not in x[0]]
         cs = self.getRepos().createChangeSet(jobList, recurse=False,
@@ -375,7 +375,7 @@ class rMakeHelper(object):
             troveSpecs = [ cmdline.parseTroveSpec(x) for x in troveSpecs ]
             source = trovesource.SimpleTroveSource(binTroves)
             results = source.findTroves(None, troveSpecs)
-            binTroves = list(itertools.chain(*results.values()))
+            binTroves = list(itertools.chain(*list(results.values())))
             primaryTroveList = binTroves
             recurse = True
         else:
@@ -425,12 +425,12 @@ class rMakeHelper(object):
             if job.isCommitting():
                 raise errors.RmakeError("Job %s is already committing" % job.jobId)
             if not job.isFinished() and waitForJob:
-                print "Waiting for job %s to complete before committing" % jobId
+                print("Waiting for job %s to complete before committing" % jobId)
                 try:
                     self.waitForJob(jobId)
-                except Exception, err:
-                    print "Wait interrupted, not committing"
-                    print "You can restart commit by running 'rmake commit %s'" % jobId
+                except Exception as err:
+                    print("Wait interrupted, not committing")
+                    print("You can restart commit by running 'rmake commit %s'" % jobId)
                     raise
                 job = self.client.getJob(jobId)
             if not job.isFinished():
@@ -462,9 +462,8 @@ class rMakeHelper(object):
                                    excludeSpecs=excludeSpecs,
                                    writeToFile=writeToFile)
             if succeeded:
-                def _sortCommitted(tup1, tup2):
-                    return cmp((tup1[0].endswith(':source'), tup1),
-                               (tup2[0].endswith(':source'), tup2))
+                def _sortCommitted(tup):
+                    return (tup[0].endswith(':source'), tup)
                 def _formatTup(tup):
                     args = [tup[0], tup[1]]
                     if tup[2].isEmpty():
@@ -483,28 +482,28 @@ class rMakeHelper(object):
                 self.client.commitFailed(jobIds, data)
                 log.error(data)
                 return False
-        except errors.uncatchableExceptions, err:
+        except errors.uncatchableExceptions as err:
             self.client.commitFailed(jobIds, str(err))
             raise
-        except Exception, err:
+        except Exception as err:
             self.client.commitFailed(jobIds, str(err))
             log.error(err)
             raise
         sourceComponents = []
-        for jobId, troveTupleDict in sorted(data.iteritems()):
-            print
-            print 'Committed job %s:\n' % jobId,
+        for jobId, troveTupleDict in sorted(data.items()):
+            print()
+            print('Committed job %s:\n' % jobId, end=' ')
             for buildTroveTup, committedList in \
-                                    sorted(troveTupleDict.iteritems()):
+                                    sorted(troveTupleDict.items()):
                 committedList = [ x for x in committedList
                                     if (':' not in x[0]
                                         or x[0].endswith(':source')) ]
                 sourceComponents += [ x for x in committedList 
                                      if x[0].endswith(':source') ]
-                print '    %s ->' % _formatTup(buildTroveTup)
-                print ''.join('       %s=%s[%s]\n' % x
+                print('    %s ->' % _formatTup(buildTroveTup))
+                print(''.join('       %s=%s[%s]\n' % x
                               for x in sorted(committedList,
-                                              _sortCommitted))
+                                              key=_sortCommitted)))
         if updateRecipes:
             # After the build is done, update .recipe files with the
             # committed versions.
@@ -530,7 +529,7 @@ class rMakeHelper(object):
             @type jobIdList: int or uuid list
         """
         deleted = self.client.deleteJobs(jobIdList)
-        print 'deleted %d jobs' % len(deleted)
+        print('deleted %d jobs' % len(deleted))
 
     def waitForJob(self, jobId):
         """
@@ -571,15 +570,15 @@ class rMakeHelper(object):
         if newPath is None:
             newPath = chrootPath
         self.client.archiveChroot(host, chrootPath, newPath)
-        print "Chroot moved to %s" % newPath
+        print("Chroot moved to %s" % newPath)
 
     def deleteChroot(self, host, chrootPath):
         self.client.deleteChroot(host, chrootPath)
-        print "Chroot %s deleted" % chrootPath
+        print("Chroot %s deleted" % chrootPath)
 
     def deleteAllChroots(self):
         self.client.deleteAllChroots()
-        print "Chroots deleted"
+        print("Chroots deleted")
 
     def listChroots(self):
         return self.client.listChroots()
@@ -608,10 +607,10 @@ class rMakeHelper(object):
                                             showTroveDetails = showTroveLogs,
                                             showBuildLogs = showBuildLogs,
                                             exitOnFinish=exitOnFinish)
-        except Exception, err:
+        except Exception as err:
             if commit:
-                print "Poll interrupted, not committing"
-                print "You can restart commit by running 'rmake watch %s --commit'" % jobId
+                print("Poll interrupted, not committing")
+                print("You can restart commit by running 'rmake watch %s --commit'" % jobId)
             raise
         if commit:
             return self.commitJob(jobId, commitWithFailures=False,
@@ -694,7 +693,7 @@ class rMakeHelper(object):
 
         i = 1
         job = buildjob.BuildJob()
-        for troveSpec, troveTupList in results.iteritems():
+        for troveSpec, troveTupList in results.items():
             for imageType, buildName, imageOptions in allTroveSpecs[troveSpec]:
                 for name, version, flavor in troveTupList:
                     context = getContextName(buildName)

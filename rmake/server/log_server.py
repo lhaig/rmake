@@ -14,7 +14,7 @@
 # limitations under the License.
 #
 
-import asyncore
+from rmake.lib import _asyncore as asyncore
 import logging
 import os
 import socket
@@ -50,7 +50,7 @@ class LogClient(asyncore.dispatcher):
         asyncore.dispatcher.__init__(self, sock, map)
         self.server = server
         self._logger = server._logger
-        self.buf = ''
+        self.buf = b''
 
     def writable(self):
         return False
@@ -62,9 +62,9 @@ class LogClient(asyncore.dispatcher):
             self._logger.warning("Bogus logger auth from %s", self.addr)
             self.close()
             return
-        if '\n' not in self.buf:
+        if b'\n' not in self.buf:
             return
-        line = self.buf.split('\n')[0]
+        line = self.buf.split(b'\n')[0].decode('utf-8', 'replace')
         if line.count(' ') < 2:
             self._logger.warning("Bogus logger auth from %s", self.addr)
             self.close()
@@ -90,7 +90,7 @@ class LogClient(asyncore.dispatcher):
                 self._closeFds(f_out.filenos() + [self.socket.fileno()])
                 # No more need for asyncore, just do a blocking copy
                 self.socket.setblocking(1)
-                self.socket.sendall('OK\n')
+                self.socket.sendall(b'OK\n')
                 while True:
                     try:
                         d = self.socket.recv(16384)

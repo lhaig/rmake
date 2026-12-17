@@ -52,7 +52,7 @@ class WorkerTest(rmakehelp.RmakeHelper):
         # Trove command
         troveCommand = w.getCommandById('BUILD-2')
         w.stopCommand('BUILD-2')
-        self.assertEquals(w.runCommand._mock.calls[0][0][:4],
+        self.assertEqual(w.runCommand._mock.calls[0][0][:4],
                 (command.StopCommand, w.cfg, 'STOP-BUILD-2-1', troveCommand))
         del w.runCommand._mock.calls[:]
         troveCommand.trove.troveFailed._mock.assertCalled('Stop requested')
@@ -61,7 +61,7 @@ class WorkerTest(rmakehelp.RmakeHelper):
         loadCommand = w.getCommandById('LOAD-3')
         loadCommand._mock.set(trove=None)
         w.stopCommand('LOAD-3')
-        self.assertEquals(w.runCommand._mock.calls[0][0][:4],
+        self.assertEqual(w.runCommand._mock.calls[0][0][:4],
                 (command.StopCommand, w.cfg, 'STOP-LOAD-3-1', loadCommand))
         del w.runCommand._mock.calls[:]
         loadCommand.job.jobFailed._mock.assertCalled('Stop requested')
@@ -70,7 +70,7 @@ class WorkerTest(rmakehelp.RmakeHelper):
         badCommand = w.getCommandById('PANTS-4')
         badCommand._mock.set(job=None, trove=None)
         w.stopCommand('PANTS-4')
-        self.assertEquals(w.runCommand._mock.calls[0][0][:4],
+        self.assertEqual(w.runCommand._mock.calls[0][0][:4],
                 (command.StopCommand, w.cfg, 'STOP-PANTS-4-1', loadCommand))
         del w.runCommand._mock.calls[:]
         wlog.warning._mock.assertCalled('Command %s has no job or trove '

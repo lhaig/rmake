@@ -171,7 +171,7 @@ class BuildCmdLineTest(rmakehelp.RmakeHelper):
         helper = self.getRmakeHelper()
         v = buildcmd.getTrovesToBuild(self.buildCfg, helper.getConaryClient(), 
                                       ['simple'])[0][1]
-        self.assertEquals(v.getHost(), 'localhost')
+        self.assertEqual(v.getHost(), 'localhost')
 
     def testGetTrovesWithOtherDirectory(self):
         simpleRecipe = recipes.simpleRecipe
@@ -193,7 +193,7 @@ class BuildCmdLineTest(rmakehelp.RmakeHelper):
         _gifp = cook.getRecipeInfoFromPath
         try:
             def checkCWD(*args, **kwargs):
-                self.failUnlessEqual(os.getcwd(),
+                self.assertEqual(os.getcwd(),
                     os.path.join(self.workDir, 'simple'))
                 return _gifp(*args, **kwargs)
             cook.getRecipeInfoFromPath = checkCWD
@@ -202,7 +202,7 @@ class BuildCmdLineTest(rmakehelp.RmakeHelper):
                 helper.getConaryClient(), ['simple/simple.recipe'])[0][1]
         finally:
             cook.getRecipeInfoFromPath = _gifp
-        self.assertEquals(v.getHost(), 'rmakehost')
+        self.assertEqual(v.getHost(), 'rmakehost')
 
     def testGetTrovesToBuildWithRecipeAndRPM(self):
         recipePath = self.workDir + '/local.recipe'
@@ -429,7 +429,7 @@ class BuildCmdLineTest(rmakehelp.RmakeHelper):
             v = buildcmd.getTrovesToBuild(self.buildCfg, 
                                        helper.getConaryClient(),
                                        ['simple.recipe'], message='foo')[0][1]
-        except errors.RmakeError, msg:
+        except errors.RmakeError as msg:
             assert(str(msg) == "could not initialize recipe: %s/simple/simple.recipe:8:\n NameError: global name 'b' is not defined" % self.workDir)
         else:
             assert 0, "expected RmakeError"
@@ -440,7 +440,7 @@ class BuildCmdLineTest(rmakehelp.RmakeHelper):
             v = buildcmd.getTrovesToBuild(self.buildCfg, 
                                           helper.getConaryClient(),
                                        ['simple.recipe'], message='foo')[0][1]
-        except errors.RmakeError, msg:
+        except errors.RmakeError as msg:
             assert(str(msg) == 'Could not commit changes to build recipe %s/simple/simple.recipe: Source file blammo does not exist' % self.workDir)
         else:
             assert 0, "expected RmakeError"
@@ -508,7 +508,7 @@ class BuildCmdLineTest(rmakehelp.RmakeHelper):
         try:
             try:
                 buildcmd._getResolveTroveTups(self.buildCfg, repos)
-            except errors.RmakeError, msg:
+            except errors.RmakeError as msg:
                 assert(str(msg) == 'Could not find resolve troves for [default] context: group-dist'
                                ' was not found on path localhost@rpl:linux\n')
             else:
@@ -671,7 +671,7 @@ class BuildCmdLineTest(rmakehelp.RmakeHelper):
         txt = re.sub('buildFlavor .*', 'buildFlavor <flavor>', txt)
         assert('repositoryMap' in txt)
         txt = re.sub('repositoryMap .*?\n', '', txt)
-        self.assertEquals(txt, '''
+        self.assertEqual(txt, '''
 {Default Context}
 
 ResolveTroves:
@@ -710,14 +710,14 @@ foo:source=localhost@rpl:linux/1.0-1{nossl}
 ''')
 
         rc, txt = self.captureOutput(helper.buildTroves,['foo{nossl}', 'foo[ssl]'], quiet=True, infoOnly=True)
-        self.assertEquals(txt, '''\
+        self.assertEqual(txt, '''\
 foo:source=localhost@rpl:linux/1.0-1[ssl]
 foo:source=localhost@rpl:linux/1.0-1{nossl}
 ''')
         job = fixtures.addBuiltJob1(self)
         rc, txt = self.captureOutput(helper.restartJob, 1, infoOnly=True,
                                      quiet=True)
-        self.assertEquals(txt, '''\
+        self.assertEqual(txt, '''\
 testcase:source=localhost@rpl:linux/1-1[ssl]
 ''')
 

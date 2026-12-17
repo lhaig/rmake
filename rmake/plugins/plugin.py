@@ -40,8 +40,9 @@ class ClientPlugin(Plugin):
         """
         pass
 
-    def client_preCommand(self, main, thisCommand, (buildConfig, conaryConfig),
+    def client_preCommand(self, main, thisCommand, configs,
                          argSet, args):
+        (buildConfig, conaryConfig) = configs
         pass
 
     def client_preCommand2(self, main, client, command):

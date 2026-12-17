@@ -30,6 +30,13 @@ from rmake.build.buildjob import JOB_STATE_STARTED, JOB_STATE_BUILD
 
 from rmake.lib.apiutils import freeze, thaw
 
+def _binaryFailure(cu, frozenData):
+    """Frozen failure data is JSON text; the column is a BLOB."""
+    if frozenData is None:
+        return None
+    return cu.binary(frozenData.encode('utf-8'))
+
+
 class JobStore(object):
 
     def __init__(self, db):
@@ -95,7 +102,7 @@ class JobStore(object):
              finish, failureReason, failureData, pid) in results:
             if state is None:
                 # quick catch check for missing jobs
-                raise KeyError, jobId
+                raise KeyError(jobId)
 
             failureReason = thaw('FailureReason',
                     (failureReason, cu.frombinary(failureData)))
@@ -159,7 +166,7 @@ class JobStore(object):
             for troveId, name, version, flavor in results:
                 builtTroves.setdefault(troveId, []).append((
                         name, ThawVersion(version), ThawFlavor(flavor)))
-            for troveId, binTroves in builtTroves.iteritems():
+            for troveId, binTroves in builtTroves.items():
                 trv = trovesById.get(troveId)
                 if trv is not None:
                     trv.setBuiltTroves(binTroves)
@@ -174,7 +181,7 @@ class JobStore(object):
             for troveId, key, value in cu:
                 d = troveSettings.setdefault(troveId, {})
                 d.setdefault(key, []).append(value)
-            for troveId, settings in troveSettings.items():
+            for troveId, settings in list(troveSettings.items()):
                 settingsClass = settings.pop('_class')[0]
                 trv = trovesById.get(troveId)
                 if trv is not None:
@@ -201,9 +208,9 @@ class JobStore(object):
                 configD = jobConfigD.setdefault(jobId, {})
                 d = configD.setdefault(context, {})
                 d.setdefault(key, []).append(value)
-            for jobId, configD in jobConfigD.items():
+            for jobId, configD in list(jobConfigD.items()):
                 configD = dict((x[0], thaw('BuildConfiguration', x[1]))
-                               for x in configD.iteritems())
+                               for x in configD.items())
                 jobsById[jobId].setConfigs(configD)
 
         return [jobsById[jobId] for jobId in jobIdList]
@@ -301,7 +308,7 @@ class JobStore(object):
         for troveId, troveName, version, flavor in cu:
             builtTroves.setdefault(troveId, []).append((
                     troveName, ThawVersion(version), ThawFlavor(flavor)))
-        for troveId, binTroves in builtTroves.iteritems():
+        for troveId, binTroves in builtTroves.items():
             trovesById[troveId].setBuiltTroves(binTroves)
 
         cu.execute("""
@@ -314,7 +321,7 @@ class JobStore(object):
         for troveId, key, value in cu:
             d = troveSettings.setdefault(troveId, {})
             d.setdefault(key, []).append(value)
-        for troveId, settings in troveSettings.items():
+        for troveId, settings in list(troveSettings.items()):
             settingsClass = settings.pop('_class')[0]
             trovesById[troveId].settings = thaw('TroveSettings',
                                             (settingsClass, settings))
@@ -388,13 +395,13 @@ class JobStore(object):
             troveId = cu.lastrowid
             className, settings = freeze('TroveSettings', trove.settings)
             settings['_class'] = [className]
-            for key, values in settings.iteritems():
+            for key, values in settings.items():
                 for idx, value in enumerate(values):
                     cu.execute('''INSERT INTO TroveSettings
                                   (jobId, troveId, key, ord, value)
                                   VALUES (?, ?, ?, ?, ?)''', jobId, troveId,
                                                              key, idx, value)
-        for context, jobConfig in job.getConfigDict().items():
+        for context, jobConfig in list(job.getConfigDict().items()):
             self.addJobConfig(jobId, context, jobConfig)
         self.db.commit()
         job.jobId = jobId
@@ -435,7 +442,7 @@ class JobStore(object):
         cu.execute('DELETE FROM JobConfig where jobId=? and context=?', jobId,
                     context)
         d = freeze('BuildConfiguration', jobConfig)
-        for key, values in d.iteritems():
+        for key, values in d.items():
             for idx, value in enumerate(values):
                 cu.execute('''INSERT INTO JobConfig 
                               (jobId, context, key, ord, value)
@@ -465,7 +472,7 @@ class JobStore(object):
                                       failureData = ?
                        WHERE jobId = ?""",
                    (job.pid, job.state, job.status, job.start, job.finish, 
-                    failureTup[0], cu.binary(failureTup[1]), job.jobId))
+                    failureTup[0], _binaryFailure(cu, failureTup[1]), job.jobId))
 
     def updateTrove(self, trove):
         cu = self.db.cursor()
@@ -485,12 +492,12 @@ class JobStore(object):
                   status=trove.status,
                   state=trove.state,
                   failureReason=failureTup[0],
-                  failureData=cu.binary(failureTup[1]),
+                  failureData=_binaryFailure(cu, failureTup[1]),
                   recipeType=trove.recipeType,
                   buildType=trove.buildType,
                   chrootId=chrootId)
         fieldList = '=?, '.join(kw) + '=?'
-        valueList = kw.values()
+        valueList = list(kw.values())
         valueList += (trove.jobId, trove.getName(),
                       trove.getVersion().freeze(),
                       trove.getFlavor().freeze(),
@@ -506,7 +513,7 @@ class JobStore(object):
         className, settings = freeze('TroveSettings', trove.settings)
         settings['_class'] = [className]
         cu.execute('DELETE FROM TroveSettings WHERE troveId=?', troveId)
-        for key, values in settings.iteritems():
+        for key, values in settings.items():
             for idx, value in enumerate(values):
                 cu.execute('''INSERT INTO TroveSettings
                               (jobId, troveId, key, ord, value)
@@ -541,13 +548,13 @@ class JobStore(object):
                   status=trove.status,
                   state=trove.state,
                   failureReason=failureTup[0],
-                  failureData=cu.binary(failureTup[1]),
+                  failureData=_binaryFailure(cu, failureTup[1]),
                   buildType=trove.buildType,
                   troveType=trove.troveType,
                   context=trove.getContext())
-        fieldList = ', '.join(kw.keys())
-        valueList = kw.values()
-        qList = ','.join('?' for x in xrange(len(kw.keys())))
+        fieldList = ', '.join(list(kw.keys()))
+        valueList = list(kw.values())
+        qList = ','.join('?' for x in range(len(list(kw.keys()))))
 
         cu.execute("""INSERT INTO BuildTroves
                       (%s) VALUES (%s)
@@ -555,7 +562,7 @@ class JobStore(object):
         troveId = cu.lastrowid
         className, settings = freeze('TroveSettings', trove.settings)
         settings['_class'] = [className]
-        for key, values in settings.iteritems():
+        for key, values in settings.items():
             for idx, value in enumerate(values):
                 cu.execute('''INSERT INTO TroveSettings
                               (jobId, troveId, key, ord, value)
@@ -597,7 +604,7 @@ class JobQueue(object):
             cu.execute('DELETE FROM JobQueue WHERE jobID=?', jobId)
             return jobId
         else:
-            raise IndexError, 'Queue is empty'
+            raise IndexError('Queue is empty')
 
     def isEmpty(self):
         cu = self.db.cursor()

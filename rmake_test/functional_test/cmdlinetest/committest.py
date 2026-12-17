@@ -199,7 +199,7 @@ Committed job 1:
         # check to make sure the trove and its source were both signed
         t = repos.getTrove(*results[0])
         signature = t.getDigitalSignature(fingerprint)
-        signature = signature.getSignatures().signatures.iter().next()
+        signature = next(signature.getSignatures().signatures.iter())
         assert(signature[0] == fingerprint)
         # check to make sure the clonedFrom setting is not set.
         #if compat.ConaryVersion().supportsCloneNoTracking():
@@ -209,7 +209,7 @@ Committed job 1:
         assert(results)
         t = repos.getTrove(*results[0])
         signature = t.getDigitalSignature(fingerprint)
-        signature = signature.getSignatures().signatures.iter().next()
+        signature = next(signature.getSignatures().signatures.iter())
         assert(signature[0] == fingerprint)
         assert(str(state.ConaryStateFromFile(self.workDir + '/simple/CONARY').getSourceState().getVersion().trailingRevision()) == '1-3')
 
@@ -305,7 +305,7 @@ Committed job 1:
         helper = self.getRmakeHelper(client.uri)
         passed, txt = self.commitJobs(helper, [jobId1, jobId2])
         assert(passed)
-        self.assertEquals(txt, """
+        self.assertEqual(txt, """
 Committed job 1:
     testcase:source=/localhost@rpl:linux/1-1[ssl %s] ->
        testcase=/localhost@rpl:linux/1-1-1[ssl]
@@ -372,7 +372,7 @@ Committed job 2:
         client = self.startRmakeServer()
         helper = self.getRmakeHelper(client.uri)
         rc, txt = self.captureOutput(helper.commitJob, jobId)
-        self.assertEquals(txt, '''
+        self.assertEqual(txt, '''
 Committed job 1:
     testcase3:source=/localhost@rpl:linux/1-1[%s] ->
        testcase3=/localhost@rpl:linux/1-1-1[]
@@ -385,7 +385,7 @@ warning: Not committing testcase3, testcase3-pkg on /localhost@rpl:linux//rmakeh
         job = helper.getJob(restartJobId)
         assert(job.isBuilt())
         rc, txt = self.captureOutput(helper.commitJob, restartJobId)
-        self.assertEquals(txt,
+        self.assertEqual(txt,
                     'warning: All built troves have already been committed\n')
 
 
@@ -552,7 +552,7 @@ Committed job 1:
         job.jobCommitting()
         try:
             helper.commitJob(job.jobId)
-        except errors.RmakeError, e:
+        except errors.RmakeError as e:
             assert(str(e) == 'Job 1 is already committing')
         stopped = client.stopJob(job.jobId)
         self.captureOutput(helper.commitJob, job.jobId)

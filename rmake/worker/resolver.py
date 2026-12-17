@@ -285,7 +285,7 @@ class DependencyResolver(object):
                                             resolveSource=resolveSource)[0:3]
 
         jobSet.update((x[0], (None, None), (x[1], x[2]), False) 
-                      for x in itertools.chain(*suggMap.itervalues()))
+                      for x in itertools.chain(*iter(suggMap.values())))
         if cannotResolve or depList:
             self.logger.info('Missing: %s' % ((depList + cannotResolve),))
             resolveResult.troveMissingDependencies(isCross, depList + cannotResolve)
@@ -307,16 +307,17 @@ class DependencyResolver(object):
                                          for x in jobSet)
         hasTroves = searchSource.hasTroves(neededPackages)
         if isinstance(hasTroves, list):
-            hasTroves = dict(itertools.izip(neededPackages, hasTroves))
+            hasTroves = dict(zip(neededPackages, hasTroves))
         jobSet.update([(x[0][0], (None, None), (x[0][1], x[0][2]), False)
-                       for x in hasTroves.items() if x[1]])
+                       for x in list(hasTroves.items()) if x[1]])
 
 
-def _findBestSolution(trove, (name, versionSpec, flavorSpec), 
+def _findBestSolution(trove, buildReqSpec, 
                       solutions, searchFlavor, resolveSource):
     """Given a trove, a buildRequirement troveSpec, and a set of troves
        that may match that buildreq, find the best trove.
     """
+    (name, versionSpec, flavorSpec) = buildReqSpec
     if len(solutions) == 1:
         return solutions[0]
     # flavorSpec _should_ have been handled by findTroves.
@@ -374,7 +375,7 @@ class DepCheckStateFast(object):
         assert not criticalJobs and not finalJobs and not criticalOnly
         self._setJobs(jobSet)
         unsatisfiedList = []
-        for tup, reqSet in self.troveReqs.iteritems():
+        for tup, reqSet in self.troveReqs.items():
             unsatisfied = self.matcher.check(reqSet)
             if unsatisfied is not None:
                 unsatisfiedList.append((tup, unsatisfied))

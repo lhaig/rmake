@@ -132,7 +132,7 @@ class Daemon(options.MainHandler):
         lockFile = self.getLockFilePath()
         try:
             os.unlink(lockFile)
-        except OSError, e:
+        except OSError as e:
             if e.errno == errno.ENOENT:
                 pass
             else:
@@ -145,7 +145,7 @@ class Daemon(options.MainHandler):
             pid = int(lock.read())
             lock.close()
             return pid
-        except Exception, e:
+        except Exception as e:
             if warnOnError:
                 self.warning("unable to open lockfile for reading: %s (%s)" % (lockFile, str(e)))
             return None
@@ -158,7 +158,7 @@ class Daemon(options.MainHandler):
             lock.close()
             return True
             lockFile = self.getLockFilePath()
-        except Exception, e:
+        except Exception as e:
             self.warning("unable to open lockfile: %s (%s)", lockFile, str(e))
             return False
 
@@ -192,7 +192,7 @@ class Daemon(options.MainHandler):
             if not killed:
                 self.error('Failed to kill %s (pid %s) after %s seconds' %  (self.name, pid, maxTime))
                 sys.exit(1)
-        except OSError, e:
+        except OSError as e:
             if e.errno != errno.ESRCH:
                 raise
             else:
@@ -243,7 +243,7 @@ class Daemon(options.MainHandler):
         logPath = os.path.join(self.cfg.logDir, "%s.log" % self.name)
         try:
             self.logger.logToFile(logPath)
-        except EnvironmentError, e:
+        except EnvironmentError as e:
             # this should handle most permission problems nicely
             self.logger.error('Could not open logfile: %s' % (e))
             return 1
@@ -253,7 +253,7 @@ class Daemon(options.MainHandler):
         if pid:
             try:
                 os.kill(pid, 0)
-            except OSError, err:
+            except OSError as err:
                 if err.args[0] != errno.ESRCH:
                     raise
                 self.info("Old %s pid seems to be invalid. killing." % self.name)
@@ -335,10 +335,10 @@ class Daemon(options.MainHandler):
                                              argSet, otherArgs, **kw)
 
     def usage(self, rc=1, showAll=False):
-        print '%s: back end to rMake build tool' % self.commandName
+        print('%s: back end to rMake build tool' % self.commandName)
         if not showAll:
-            print
-            print 'Common Commands (use "%s help" for the full list)' % self.commandName
+            print()
+            print('Common Commands (use "%s help" for the full list)' % self.commandName)
         return options.MainHandler.usage(self, rc, showAll=showAll)
 
     def mainWithExceptionHandling(self, argv):
@@ -357,9 +357,9 @@ class Daemon(options.MainHandler):
             sys.excepthook = errors.genExcepthook(debug=debugAll,
                                                   debugCtrlC=debugAll)
             rc = self.main(argv)
-        except debuggerException, err:
+        except debuggerException as err:
             raise
-        except errors.RmakeError, err:
+        except errors.RmakeError as err:
             self.logger.error(err)
             return 1
         except KeyboardInterrupt:

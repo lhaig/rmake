@@ -155,7 +155,7 @@ class ApiRPCTest(rmakehelp.RmakeHelper):
         else:
             time.sleep(.1)
             auth = tuple(client.getAuth())
-            self.failUnless(auth == (os.getpid(), os.getuid(), os.getgid()))
+            self.assertTrue(auth == (os.getpid(), os.getuid(), os.getgid()))
             self.waitThenKill(pid)
 
     def testApiRpcParams(self):
@@ -174,7 +174,7 @@ class ApiRPCTest(rmakehelp.RmakeHelper):
         tgt = "while the client runs API version 123123"
         try:
             client.ping(True)
-        except errors.RmakeError, e:
+        except errors.RmakeError as e:
             self.assertIn(tgt, str(e))
         else:
             raise Exception("ApiError not raised")
@@ -198,10 +198,10 @@ class ApiRPCTest(rmakehelp.RmakeHelper):
 
         sys.exc_clear()
         frz = apirpc._freezeException(repoerrors.OpenError('foo'))
-        self.assertEquals(str(apiutils.thaw(*frz)),
+        self.assertEqual(str(apiutils.thaw(*frz)),
         'Exception from server:\n'
         'conary.repository.errors.OpenError: foo\n'
         'None\n')
         # this is rmake's internal error
         frz = apirpc._freezeException(errors.OpenError('foo'))
-        self.assertEquals(str(apiutils.thaw(*frz)), 'foo')
+        self.assertEqual(str(apiutils.thaw(*frz)), 'foo')

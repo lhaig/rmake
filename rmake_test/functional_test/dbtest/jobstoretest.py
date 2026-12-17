@@ -110,13 +110,13 @@ class JobStoreTest(rmakehelp.RmakeHelper):
 
         try:
             db.getJobs([job1.jobId,999])
-        except errors.JobNotFound, err:
+        except errors.JobNotFound as err:
             assert(str(err) == 'JobNotFound: Could not find job with jobId 999')
 
         try:
             db.getTroves([(a.jobId, a.name, a.version, a.flavor, a.context), 
                           (a.jobId, 'blah:source', a.version, a.flavor, a.context)])
-        except errors.TroveNotFound, err:
+        except errors.TroveNotFound as err:
             assert(str(err) == 'TroveNotFound: Could not find trove blah:source=/localhost@rpl:linux/1.0-1[]{} with jobId 1')
 
 
@@ -138,6 +138,6 @@ class JobStoreTest(rmakehelp.RmakeHelper):
         job2 = self.newJob((barSource, 'context2'))
         db = self.openRmakeDatabase()
         jobs = db.getJobs([job1.jobId, job2.jobId], withTroves=True)
-        assert(jobs[0].iterTroveList(withContexts=True).next() == (fooSource.getNameVersionFlavor() + ('context1',)))
+        assert(next(jobs[0].iterTroveList(withContexts=True)) == (fooSource.getNameVersionFlavor() + ('context1',)))
         jobs = db.getJobs([job1.jobId, job2.jobId], withTroves=False)
-        assert(jobs[0].iterTroveList(withContexts=True).next() == (fooSource.getNameVersionFlavor() + ('context1',)))
+        assert(next(jobs[0].iterTroveList(withContexts=True)) == (fooSource.getNameVersionFlavor() + ('context1',)))

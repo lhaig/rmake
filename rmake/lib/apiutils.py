@@ -32,8 +32,8 @@ from conary.lib import util
 # make sure that there's a dispatcher in place that will just convert them
 # to normal strings.
 if hasattr(util, 'ProtectedString'):
-    import xmlrpclib
-    xmlrpclib.Marshaller.dispatch[util.ProtectedString] = xmlrpclib.Marshaller.dump_string
+    import xmlrpc.client
+    xmlrpc.client.Marshaller.dispatch[util.ProtectedString] = xmlrpc.client.Marshaller.dump_unicode
 
 from rmake.lib import procutil
 
@@ -113,7 +113,7 @@ def api_parameters(version, *paramList):
         @api(5, api_manual, api_int)
     """
     if not isinstance(version, int):
-        raise RuntimeError, 'must specify version for api parameters'
+        raise RuntimeError('must specify version for api parameters')
 
     def deco(func):
         if not hasattr(func, 'params'):
@@ -130,7 +130,7 @@ def api_return(version, returnType):
         @api_return(1, api_troveTupleList)
     """
     if not isinstance(version, int):
-        raise RuntimeError, 'must specify version for api parameters'
+        raise RuntimeError('must specify version for api parameters')
 
     def deco(func):
         if not hasattr(func, 'returnType'):
@@ -276,11 +276,13 @@ class api_troveTuple:
     name = 'troveTuple'
 
     @staticmethod
-    def __freeze__((n,v,f)):
+    def __freeze__(troveTup):
+        (n,v,f) = troveTup
         return (n, v.freeze(), (f is not None) and f.freeze() or '')
 
     @staticmethod
-    def __thaw__((n,v,f)):
+    def __thaw__(troveTup):
+        (n,v,f) = troveTup
         return (n, versions.ThawVersion(v), ThawFlavor(f))
 register(api_troveTuple)
 

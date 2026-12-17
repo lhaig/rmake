@@ -17,8 +17,8 @@
 import logging
 import os
 import socket
-import SocketServer
-import urllib
+import socketserver
+import urllib.request, urllib.parse, urllib.error
 from wsgiref import handlers
 from wsgiref import simple_server
 from rmake.server.wsgi_server import WSGIApplication
@@ -50,12 +50,12 @@ class UnixRequestHandler(simple_server.WSGIRequestHandler):
 
 
 class UnixDomainHTTPServer(
-        SocketServer.UnixStreamServer,
+        socketserver.UnixStreamServer,
         simple_server.WSGIServer,
         ):
 
     def server_bind(self):
-        SocketServer.UnixStreamServer.server_bind(self)
+        socketserver.UnixStreamServer.server_bind(self)
         self.server_name = socket.gethostname()
         self.server_port = ''
         self.setup_environ()
@@ -65,7 +65,7 @@ def run_simple(cfg):
     app = WSGIApplication(cfg)
     uris = cfg.getServerUris()
     assert len(uris) == 1
-    scheme, path = urllib.splittype(uris[0])
+    scheme, path = urllib.parse.splittype(uris[0])
     if scheme != 'unix':
         raise ValueError("Unsupported URL type for single-process server: " +
                 uris[0])

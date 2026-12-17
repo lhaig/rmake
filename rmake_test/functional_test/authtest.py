@@ -15,8 +15,8 @@
 #
 
 
-import urllib2
-from StringIO import StringIO
+import urllib.request, urllib.error, urllib.parse
+from io import StringIO
 from testutils import mock
 
 from conary_test import recipes
@@ -37,7 +37,7 @@ class AuthenticationTest(rmakehelp.RmakeHelper):
         try:
             rmakeClient.listJobs()
             assert(0)
-        except errors.InsufficientPermission, err:
+        except errors.InsufficientPermission as err:
             assert(str(err) == 'Access denied.  Make sure your rmakeUser configuration variable contains a user and password accepted by the rBuilder instance at %s' % self.rmakeCfg.rbuilderUrl)
 
         # put in no username, password
@@ -46,12 +46,12 @@ class AuthenticationTest(rmakehelp.RmakeHelper):
         try:
             rmakeClient.listJobs()
             assert(0)
-        except errors.InsufficientPermission, err:
+        except errors.InsufficientPermission as err:
             assert(str(err) == "No user given - check to make sure you've set rmakeUser config variable to match a user and password accepted by the rBuilder instance at %s" % self.rmakeCfg.rbuilderUrl)
 
     def testExtraSlash(self):
         # make sure the right url is called when there's an extra / in there
-        origUrlOpen = urllib2.urlopen
+        origUrlOpen = urllib.request.urlopen
         def urlopen(url):
             if 'pwCheck' in url:
                 assert(url.count('//') == 1)

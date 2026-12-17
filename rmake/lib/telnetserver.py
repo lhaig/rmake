@@ -1,4 +1,4 @@
-#!/usr/bin/python
+#!/usr/bin/python3
 #
 # Copyright (c) SAS Institute Inc.
 #
@@ -27,7 +27,7 @@ This server does _NOT_ do LINEMODE, instead it is character based.  This means
 to talk to this server using the standard telnet client, you'll need to first
 type "CTRL-] mode char\n"
 """
-from SocketServer import TCPServer, BaseRequestHandler
+from socketserver import TCPServer, BaseRequestHandler
 import errno
 import fcntl
 import os
@@ -38,9 +38,9 @@ import signal
 import socket
 import struct
 import sys
-import telnetlib
+from rmake.lib import _telnetlib as telnetlib
 import termios
-from telnetlib import IAC, IP, SB, SE, DO, DONT, WILL, TM, NAWS
+from rmake.lib._telnetlib import IAC, IP, SB, SE, DO, DONT, WILL, TM, NAWS
 
 
 class TelnetServerProtocolHandler(telnetlib.Telnet):
@@ -71,15 +71,15 @@ class TelnetServerProtocolHandler(telnetlib.Telnet):
                 pass
         elif cmd == IP:
             # interrupt process
-            os.write(self.local, chr(ord('C') & 0x1F))
+            os.write(self.local, bytes([ord('C') & 0x1F]))
         elif cmd == SB:
             pass
         elif cmd == SE:
-            option = self.sbdataq[0]
+            option = self.sbdataq[0:1]
             if option == NAWS: # negotiate window size.
                 if len(self.sbdataq) == 3:
-                    cols = ord(self.sbdataq[1])
-                    rows = ord(self.sbdataq[2])
+                    cols = self.sbdataq[1]
+                    rows = self.sbdataq[2]
                     s = struct.pack('HHHH', rows, cols, 0, 0)
                     fcntl.ioctl(self.local, termios.TIOCSWINSZ, s)
         elif cmd == DONT:
@@ -157,13 +157,13 @@ class TelnetServer(TCPServer):
         if isinstance(port, tuple):
             # Bind a random port in a particular range
             start, end = port
-            ports = range(start, end + 1)
+            ports = list(range(start, end + 1))
             random.shuffle(ports)
             for port in ports:
                 try:
                     self.socket.bind((host, port))
                     break
-                except socket.error, err:
+                except socket.error as err:
                     if err.args[0] == errno.EADDRINUSE:
                         continue
                     raise
@@ -241,7 +241,7 @@ class InvertedTelnetServer(TelnetServer):
         if self.verify_request(request, client_address):
             try:
                 self.process_request(request, client_address)
-            except SocketConnected, err:
+            except SocketConnected as err:
                 self._serve_process(err.slaveFd, err.serverPid)
                 return
             except:
@@ -296,6 +296,6 @@ class SocketConnected(Exception):
 
 
 if __name__ == '__main__':
-    print 'serving on 8081....'
+    print('serving on 8081....')
     t = TelnetServer(('', 8081))
     t.serve_forever()

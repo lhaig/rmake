@@ -98,7 +98,7 @@ class BuildJobTest(rmakehelp.RmakeHelper):
                                            *trv.getNameVersionFlavor())
 
         job.setBuildTroves([buildTrove])
-        buildTrove = job.troves.values()[0]
+        buildTrove = list(job.troves.values())[0]
         buildTrove.setBinaryTroves([binTrove.getNameVersionFlavor()])
 
         results = job.findTrove(None,

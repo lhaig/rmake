@@ -15,7 +15,7 @@
 #
 
 
-from cStringIO import StringIO
+from io import BytesIO
 
 from conary import streams
 
@@ -65,7 +65,7 @@ class BaseStreamSet(streams.StreamSet):
             data = self._incomplete
         else:
             dn = self.frozenSize
-            data = ''
+            data = b''
 
         if maxRead is not None:
             db = min(dn, maxRead)
@@ -91,7 +91,7 @@ class PLead(BaseStreamSet):
     frozenSize = 32
 
     # Magic
-    magic = '\xbe\xeb\xab\xba\x04\x00\x00\x00\00\00\00\00\00'
+    magic = b'\xbe\xeb\xab\xba\x04\x00\x00\x00\00\00\00\00\00'
 
     def __init__(self):
         BaseStreamSet.__init__(self)
@@ -123,7 +123,7 @@ class PHeader(object):
         self.buf = None
 
     def freeze(self):
-        return str(self)
+        return str(self).encode('utf-8')
 
     def __getitem__(self, key):
         return self.headers[key]
@@ -132,9 +132,9 @@ class PHeader(object):
         if isinstance(value, (list, tuple)):
             for item in value:
                 if '\n' in str(item):
-                    raise ValueError, 'Cannot have newlines in headers.'
+                    raise ValueError('Cannot have newlines in headers.')
         elif '\n' in str(value):
-                raise ValueError, 'Cannot have newlines in headers.'
+                raise ValueError('Cannot have newlines in headers.')
         self.headers[key] = value
 
     def __contains__(self, key):
@@ -177,13 +177,13 @@ class PHeader(object):
         else:
             key, value = item
         if key[-1] != ':':
-            raise RuntimeError, 'bad header line %s' % ln
+            raise RuntimeError('bad header line %s' % ln)
         key = key[:-1]
         self.append_header(key, value)
 
     def thawString(self, data):
         self.frozenSize = len(data)
-        finished = self.thawFromStream(StringIO(data).read)
+        finished = self.thawFromStream(BytesIO(data).read)
         assert(finished)
 
     def thawFromStream(self, streamReader):
@@ -196,13 +196,13 @@ class PHeader(object):
 
         buf = streamReader(self.frozenSize - self.bytesRead)
         self.bytesRead += len(buf)
-        idx = buf.find('\n')
+        idx = buf.find(b'\n')
         while idx != -1:
-            line = ''.join(self.buf + [buf[:idx]])
+            line = b''.join(self.buf + [buf[:idx]]).decode('utf-8')
             self.buf = []
             self.readLine(line)
             buf = buf[idx+1:]
-            idx = buf.find('\n')
+            idx = buf.find(b'\n')
         if buf:
             self.buf.append(buf)
 
@@ -268,7 +268,7 @@ class EnvelopeWriter(object):
         if self._buf is None:
             self._bytesRead = 0
             self._bytesWritten = 0
-            self._buf = ''
+            self._buf = b''
         if self._bytesWritten < payloadSize:
             if not self._buf:
                 envelope._payloadStream.seek(self._bytesRead)
@@ -356,7 +356,7 @@ class Envelope(object):
 
     def freeze(self, streamWriter=None):
         if streamWriter is None:
-            s = StringIO()
+            s = BytesIO()
             streamWriter = s.write
         else:
             s = None
@@ -377,7 +377,7 @@ class Envelope(object):
             self._incLead, self._incHeader = True, True
             self._incPayload = True
 
-            self._payloadStream = StringIO()
+            self._payloadStream = BytesIO()
 
         while 1:
             if self._incLead:
@@ -452,7 +452,7 @@ class Envelope(object):
                 break
             data.append(d)
             dataRead += len(d)
-        return "".join(data)
+        return b"".join(data)
 
     def reset(self):
         """Resets the state of the message"""
@@ -461,7 +461,7 @@ class Envelope(object):
     def write(self, data):
         """Writes the data into the message"""
         if self._payloadStream is None:
-            self._payloadStream = StringIO()
+            self._payloadStream = BytesIO()
 
         self._payloadStream.write(data)
 

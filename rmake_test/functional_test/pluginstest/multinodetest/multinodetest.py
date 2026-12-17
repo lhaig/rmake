@@ -117,7 +117,7 @@ class MultinodeTest(rmakehelp.RmakeHelper):
         nodeName = self.nodeCfg.name
         trv, cs = self.Component('foo:source')
         job = self.newJob(trv)
-        trv = job.iterTroves().next()
+        trv = next(job.iterTroves())
         publisher = self.subscribeServer(client, trv, multinode=True)
         db = self.openRmakeDatabase()
         trv.creatingChroot(nodeName, 'foo')

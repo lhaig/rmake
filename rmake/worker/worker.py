@@ -142,7 +142,7 @@ class Worker(server.Server):
             commandId = self.idgen.getSessionCommandId(chrootPath)
             cmd = self.runCommand(self.commandClasses['session'], self.cfg,
                                   commandId, chrootFactory, commandLine)
-        except errors.RmakeError, err:
+        except errors.RmakeError as err:
             f = failure.ChrootFailed('%s: %s' % (chrootPath, err))
             return False, f
         while not cmd.getHostInfo() and not cmd.isErrored():
@@ -217,9 +217,9 @@ class Worker(server.Server):
         ready = []
         try:
             ready = select.select(self.commands, [], [], sleep)[0]
-        except select.error, err:
+        except select.error as err:
             pass
-        except IOError, err:
+        except IOError as err:
             # this could happen because a pipe has been closed.  In this 
             # case, we should notice the pid dying shortly anyway and
             # we'll get our error message there.
@@ -282,7 +282,7 @@ class Worker(server.Server):
             else:
                 command.runCommandNoExit()
                 self.commandCompleted(command.getCommandId())
-        except Exception, err:
+        except Exception as err:
             self.error(
                 'Command %s got exception: %s: %s' % (commandId, err.__class__.__name__, err))
             tb = traceback.format_exc()

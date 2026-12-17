@@ -17,9 +17,9 @@
 
 VERSION=2.2.0
 
-export PYVER ?= $(shell python -c 'import sys; print sys.version[0:3]')
-export PYTHON ?= /usr/bin/python${PYVER}
-export PYINCLUDE ?= $(shell $(PYTHON) -c 'import os, sys; print os.sep.join((sys.prefix, "include", "python" + sys.version[:3]))')
+export PYTHON ?= python3
+export PYVER ?= $(shell $(PYTHON) -c 'import sysconfig; print(sysconfig.get_python_version())')
+export PYINCLUDE ?= $(shell $(PYTHON) -c 'import sysconfig; print(sysconfig.get_paths()["include"])')
 
 # XVERSION can be overwritten by snapshot builds to force incompatible versions
 # NOTE: this affects the API version

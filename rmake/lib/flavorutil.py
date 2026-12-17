@@ -36,10 +36,10 @@ def getFlavorUseFlags(flavor):
     useFlags['Flags'] = {}
     if flavor is None:
         return useFlags
-    for depGroup in flavor.getDepClasses().values():
+    for depGroup in list(flavor.getDepClasses().values()):
         if isinstance(depGroup, deps.UseDependency):
             for dep in depGroup.getDeps():
-                for flag, sense in dep.flags.iteritems():
+                for flag, sense in dep.flags.items():
                     value = True
                     if sense in (deps.FLAG_SENSE_REQUIRED,
                                  deps.FLAG_SENSE_PREFERRED):
@@ -60,7 +60,7 @@ def getFlavorUseFlags(flavor):
                 majarch = dep.name
                 # should not be any negative major archs
                 useFlags['Arch'][majarch] = {}
-                for (flag, sense) in dep.flags.iteritems():
+                for (flag, sense) in dep.flags.items():
                     if sense in (deps.FLAG_SENSE_REQUIRED,
                                  deps.FLAG_SENSE_PREFERRED):
                         value = True
@@ -153,7 +153,7 @@ def getTargetArch(flavor, currentArch = None):
     archNames = [ x.name for x in
                   flavor.iterDepsByClass(deps.InstructionSetDependency) ]
     if len(archNames) > 1:
-        raise RuntimeError, 'Cannot build trove with two architectures'
+        raise RuntimeError('Cannot build trove with two architectures')
     if not archNames:
         return False, None
     targetArch = archNames[0]

@@ -1,4 +1,4 @@
-#!/usr/bin/python
+#!/usr/bin/python3
 #
 # Copyright (c) SAS Institute Inc.
 #
@@ -20,7 +20,7 @@
 rMake Backend server
 """
 import itertools
-import xmlrpclib
+import xmlrpc.client
 
 from rmake import errors
 from rmake.build import subscriber
@@ -93,7 +93,7 @@ class rMakeServer(apirpc.XMLApiServer):
         if state == '':
             state = None
         data = self.db.listTrovesByState(jobId, state)
-        return [(x[0], freeze('troveContextTupleList', x[1])) for x in data.iteritems()]
+        return [(x[0], freeze('troveContextTupleList', x[1])) for x in data.items()]
 
     @api(version=1)
     @api_parameters(1, None, 'bool', 'bool')
@@ -141,7 +141,7 @@ class rMakeServer(apirpc.XMLApiServer):
         jobId = self.db.convertToJobId(jobId)
         trove = self.db.getTrove(jobId, *troveTuple)
         if not self.db.hasTroveBuildLog(trove):
-            return not trove.isFinished(), xmlrpclib.Binary(''), 0
+            return not trove.isFinished(), xmlrpc.client.Binary(b''), 0
         f = self.db.openTroveBuildLog(trove)
         if mark < 0:
             f.seek(0, 2)
@@ -149,7 +149,7 @@ class rMakeServer(apirpc.XMLApiServer):
             f.seek(max(end + mark, 0))
         else:
             f.seek(mark)
-        return not trove.isFinished(), xmlrpclib.Binary(f.read()), f.tell()
+        return not trove.isFinished(), xmlrpc.client.Binary(f.read()), f.tell()
 
     @api(version=1)
     @api_parameters(1, None)
@@ -253,12 +253,12 @@ class rMakeServer(apirpc.XMLApiServer):
         jobIds = self.db.convertToJobIds(jobIds)
         # split commitMap and recombine
         finalMap = []
-        for jobId, troveMap in itertools.izip(jobIds, commitMap):
+        for jobId, troveMap in zip(jobIds, commitMap):
             troveMap = dict((thaw('troveContextTuple', x[0]),
                             thaw('troveTupleList', x[1])) for x in troveMap)
             finalMap.append((jobId, troveMap))
         jobs = self.db.getJobs(jobIds, withTroves=True)
-        for (jobId, troveMap), job in itertools.izip(finalMap, jobs):
+        for (jobId, troveMap), job in zip(finalMap, jobs):
             self._subscribeToJob(job)
             job.jobCommitted(troveMap)
 
@@ -322,7 +322,8 @@ class rMakeServer(apirpc.XMLApiServer):
             sub.attach(job)
         job.own()
 
-    def _dispatch(self, method, (auth, response, params)):
+    def _dispatch(self, method, dispatchArgs):
+        (auth, response, params) = dispatchArgs
         try:
             rv = super(rMakeServer, self)._dispatch(method,
                     (auth, response, params))

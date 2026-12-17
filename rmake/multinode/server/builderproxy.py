@@ -215,55 +215,65 @@ class EventHandler(subscriber.StatusSubscriber):
     def reset(self):
         self._hadEvent = False
 
-    def troveBuilt(self, (jobId, troveTuple), binaryTroveList):
+    def troveBuilt(self, jobTroveTuple, binaryTroveList):
+        (jobId, troveTuple) = jobTroveTuple
         self._hadEvent = True
         t = self.job.getTrove(*troveTuple)
         self.server.stopTroveLogger(t)
         t.troveBuilt(binaryTroveList)
         t.own()
 
-    def trovePrepared(self, (jobId, troveTuple)):
+    def trovePrepared(self, jobTroveTuple):
+        (jobId, troveTuple) = jobTroveTuple
         self._hadEvent = True
         t = self.job.getTrove(*troveTuple)
         self.server.stopTroveLogger(t)
         t.trovePrepared()
         t.own()
 
-    def troveLogUpdated(self, (jobId, troveTuple), state, log):
+    def troveLogUpdated(self, jobTroveTuple, state, log):
+        (jobId, troveTuple) = jobTroveTuple
         t = self.job.getTrove(*troveTuple)
         t.log(log)
 
-    def troveFailed(self, (jobId, troveTuple), failureReason):
+    def troveFailed(self, jobTroveTuple, failureReason):
+        (jobId, troveTuple) = jobTroveTuple
         self._hadEvent = True
         t = self.job.getTrove(*troveTuple)
         self.server.stopTroveLogger(t)
         t.troveFailed(failureReason)
         t.own()
 
-    def troveResolving(self, (jobId, troveTuple), chrootHost, pid):
+    def troveResolving(self, jobTroveTuple, chrootHost, pid):
+        (jobId, troveTuple) = jobTroveTuple
         t = self.job.getTrove(*troveTuple)
         t.troveResolvingBuildReqs(chrootHost, pid)
 
-    def troveResolutionCompleted(self, (jobId, troveTuple), resolveResults):
+    def troveResolutionCompleted(self, jobTroveTuple, resolveResults):
+        (jobId, troveTuple) = jobTroveTuple
         self._hadEvent = True
         t = self.job.getTrove(*troveTuple)
         t.troveResolved(resolveResults)
         t.own()
 
-    def trovePreparingChroot(self, (jobId, troveTuple), chrootHost, chrootPath):
+    def trovePreparingChroot(self, jobTroveTuple, chrootHost, chrootPath):
+        (jobId, troveTuple) = jobTroveTuple
         t = self.job.getTrove(*troveTuple)
         t.creatingChroot(chrootHost, chrootPath)
 
-    def troveBuilding(self, (jobId, troveTuple), pid, settings):
+    def troveBuilding(self, jobTroveTuple, pid, settings):
+        (jobId, troveTuple) = jobTroveTuple
         t = self.job.getTrove(*troveTuple)
         t.troveBuilding(pid, settings)
 
-    def troveDuplicate(self, (jobId, troveTuple), troveList):
+    def troveDuplicate(self, jobTroveTuple, troveList):
+        (jobId, troveTuple) = jobTroveTuple
         t = self.job.getTrove(*troveTuple)
         t.troveDuplicate(troveList)
         t.own()
 
-    def troveStateUpdated(self, (jobId, troveTuple), state, status):
+    def troveStateUpdated(self, jobTroveTuple, state, status):
+        (jobId, troveTuple) = jobTroveTuple
         if state not in (buildtrove.TROVE_STATE_FAILED,
                          buildtrove.TROVE_STATE_UNBUILDABLE,
                          buildtrove.TROVE_STATE_BUILT,

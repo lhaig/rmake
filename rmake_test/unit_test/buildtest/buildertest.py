@@ -63,7 +63,7 @@ class BuilderTest(rmakehelp.RmakeHelper):
         builderObj.buildCfg._mock.set(isolateTroves=False)
 
         # Call
-        self.failUnless(builderObj.initializeBuild())
+        self.assertTrue(builderObj.initializeBuild())
 
         builderObj.worker.loadTroves._mock.assertCalled(job,
             [regTrvTup, regTrv2Tup], builderObj.eventHandler,

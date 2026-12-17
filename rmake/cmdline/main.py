@@ -1,4 +1,4 @@
-#!/usr/bin/python
+#!/usr/bin/python3
 #
 # Copyright (c) SAS Institute Inc.
 #
@@ -55,10 +55,10 @@ class RmakeMain(options.MainHandler):
     commandList = command._commands
 
     def usage(self, rc=1, showAll=False):
-        print 'rmake: front end to rMake build tool'
+        print('rmake: front end to rMake build tool')
         if not showAll:
-            print
-            print 'Common Commands (use "rmake help" for the full list)'
+            print()
+            print('Common Commands (use "rmake help" for the full list)')
         return options.MainHandler.usage(self, rc, showAll=showAll)
 
     def initializePlugins(self, argv):
@@ -79,8 +79,9 @@ class RmakeMain(options.MainHandler):
         return buildConfig, conaryConfig, pluginManager
 
 
-    def runCommand(self, thisCommand, (buildConfig, conaryConfig,
-                                       pluginManager), argSet, args):
+    def runCommand(self, thisCommand, configsAndPlugins, argSet, args):
+        (buildConfig, conaryConfig,
+                                       pluginManager) = configsAndPlugins
         pluginManager.callClientHook('client_preCommand', self, thisCommand,
                                      (buildConfig, conaryConfig), argSet, args)
         compat.checkRequiredVersions()
@@ -123,16 +124,16 @@ def main(argv):
                                               debugCtrlC=debugAll)
         compat.ConaryVersion().checkRequiredVersion()
         return RmakeMain().main(argv, debuggerException=debuggerException)
-    except debuggerException, err:
+    except debuggerException as err:
         raise
-    except errors.OpenError, err:
+    except errors.OpenError as err:
         log.error(str(err) + ' -- check to see that the server is running.')
         return 1
     except (errors.RmakeError, conaryerrors.ConaryError, cfg.ParseError,
-            conaryerrors.CvcError), err:
+            conaryerrors.CvcError) as err:
         log.error(err)
         return 1
-    except IOError, e:
+    except IOError as e:
         # allow broken pipe to exit
         if e.errno != errno.EPIPE:
             raise

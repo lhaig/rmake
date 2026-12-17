@@ -139,7 +139,7 @@ class TestRecipe(PackageRecipe):
                                     showBuildLogs=False, jobId=jobId)
 
         client.stopJob(jobId)
-        print "Waiting for all processes to die...."
+        print("Waiting for all processes to die....")
         timeSlept = 0
         while timeSlept < 6000:
             for pid in list(chrootPids) + list(serverPids):
@@ -164,7 +164,7 @@ class TestRecipe(PackageRecipe):
                           ignoreExtras=True)
         try:
             client.stopJob(jobId)
-        except errors.RmakeError, err:
+        except errors.RmakeError as err:
             assert(str(err) == 'Cannot stop job %s - it is already stopped' % jobId)
 
         test1 = [ x for x in client.getJob(jobId).iterTroves() if x.getName() == 'testcase:source'][0]

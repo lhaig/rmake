@@ -21,8 +21,8 @@ framework.
 """
 
 import base64
-import urlparse
-from httplib import HTTPConnection
+import urllib.parse
+from http.client import HTTPConnection
 
 from rmake.lib import xmlrpc_null
 from rmake.lib.localrpc import UnixDomainHTTPConnection
@@ -54,8 +54,7 @@ def parseAddress(uri):
         raise TypeError("%r does not look like a URI" % uri)
 
 
-class Address(object):
-    __metaclass__ = _AddressRegistrar
+class Address(object, metaclass=_AddressRegistrar):
     schema = None
     schemas = None
     parseable = False
@@ -74,8 +73,14 @@ class Address(object):
     def __str__(self):
         return self.asString(False)
 
-    def __cmp__(self, other):
-        return cmp(self.__dict__, other.__dict__)
+    def __eq__(self, other):
+        if not isinstance(other, Address):
+            return NotImplemented
+        return self.__dict__ == other.__dict__
+
+    def __hash__(self):
+        # equal addresses have equal string forms
+        return hash((self.__class__.__name__, str(self)))
 
     def asString(self, withPassword=True):
         return '<%s object (schema=%r)>' % (self.__class__.__name__,
@@ -145,11 +150,11 @@ class HTTPAddress(Address):
     @classmethod
     def fromURI(cls, uri):
         # Explode the URI
-        schema, netloc, path, query, fragment = urlparse.urlsplit(uri)
+        schema, netloc, path, query, fragment = urllib.parse.urlsplit(uri)
         user, password, host, port = cls.splitHost(netloc)
 
         # Reassemble the path and everything after it.
-        handler = urlparse.urlunsplit(('', '', path, query, fragment))
+        handler = urllib.parse.urlunsplit(('', '', path, query, fragment))
 
         ret = cls(host, port, handler, schema=schema)
         if user or password:
@@ -195,8 +200,8 @@ class HTTPAddress(Address):
 
     def getHTTPAuthorization(self):
         if self.user:
-            return 'Basic ' + base64.b64encode('%s:%s' % (
-                self.user, self.password))
+            return 'Basic ' + base64.b64encode(('%s:%s' % (
+                self.user, self.password)).encode('utf-8')).decode('ascii')
         else:
             return None
 
@@ -490,7 +495,7 @@ class GenericServerProxy(BaseServerProxy):
       }
 
     def __init__(self, address, transport=None, encoding=None, **kwargs):
-        if isinstance(address, basestring):
+        if isinstance(address, str):
             self._address = parseAddress(address)
         else:
             self._address = address

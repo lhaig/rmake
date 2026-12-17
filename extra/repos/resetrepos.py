@@ -1,4 +1,4 @@
-#!/usr/bin/python
+#!/usr/bin/python3
 #
 # Copyright (c) SAS Institute Inc.
 #
@@ -39,21 +39,21 @@ def main(argv):
 
     passwordPath = '/etc/rmake/server.d/repospassword'
     open(passwordPath, 'w').write('')
-    os.chmod(passwordPath, 0700)
+    os.chmod(passwordPath, 0o700)
     os.chown(passwordPath, pwd.getpwnam('rmake').pw_uid,
                            pwd.getpwnam('rmake').pw_gid)
     open(passwordPath, 'w').write('user localhost rmake %s\n' % newPassword)
     addUser(db, 'rmake', newPassword, write=True)
 
-    print "New password stored in database and at %s" % passwordPath
+    print("New password stored in database and at %s" % passwordPath)
     return 0
 
 def getDb(path):
     if os.path.exists(path):
-        print "Deleting database"
+        print("Deleting database")
         os.remove(path)
     if os.listdir("/srv/rmake-repos/contents/"):
-        print "Deleting contents..."
+        print("Deleting contents...")
         os.system("rm -rf /srv/rmake-repos/contents/*")
     open(path, 'w')
     os.chown(path, pwd.getpwnam('apache').pw_uid,

@@ -68,13 +68,13 @@ class TroveSourceMesh(trovesource.SearchableTroveSource):
             results = [ False for x in troveList ]
         if self.extraSource:
             hasTroves = self.extraSource.hasTroves(troveList)
-            results = [ x[0] or x[1] for x in itertools.izip(results,
+            results = [ x[0] or x[1] for x in zip(results,
                                                                 hasTroves) ]
         if self.mainSource:
             hasTroves = self.mainSource.hasTroves(troveList)
-            results = [ x[0] or x[1] for x in itertools.izip(results,
+            results = [ x[0] or x[1] for x in zip(results,
                                                              hasTroves) ]
-        return dict(itertools.izip(troveList, results))
+        return dict(zip(troveList, results))
 
     def trovesByName(self, name):
         if self.mainSource:
@@ -91,11 +91,11 @@ class TroveSourceMesh(trovesource.SearchableTroveSource):
 
     def _mergeTroveQuery(self, resultD, response):
         if isinstance(resultD, dict):
-            for troveName, troveVersions in response.iteritems():
-                if not resultD.has_key(troveName):
+            for troveName, troveVersions in response.items():
+                if troveName not in resultD:
                     resultD[troveName] = {}
                 versionDict = resultD[troveName]
-                for version, flavors in troveVersions.iteritems():
+                for version, flavors in troveVersions.items():
                     if version not in versionDict:
                         versionDict[version] = []
                     resultD[troveName][version].extend(flavors)
@@ -173,7 +173,7 @@ class TroveSourceMesh(trovesource.SearchableTroveSource):
                 labels = set(x[1].trailingLabel() for x in
                              self.extraSource.trovesByName(name))
                 #asserts there is only one flavorList
-                flavorList, = set(x and tuple(x) for x in query[name].values())
+                flavorList, = set(x and tuple(x) for x in list(query[name].values()))
                 for label in labels:
                     if label not in query[name]:
                         newQuery[name][label] = flavorList
@@ -279,7 +279,7 @@ class TroveSourceMesh(trovesource.SearchableTroveSource):
                                             exactFlavors=exactFlavors,
                                             allowMissing=True,
                                             **kw)
-            for troveSpec, troveTups in foundTroves.iteritems():
+            for troveSpec, troveTups in foundTroves.items():
                 results.setdefault(troveSpec, []).extend(troveTups)
         if not allowMissing:
             for troveSpec in troveSpecs:
@@ -289,7 +289,7 @@ class TroveSourceMesh(trovesource.SearchableTroveSource):
     def resolveDependencies(self, label, depList, *args, **kw):
         sugg = self.extraSource.resolveDependencies(label, depList, *args, **kw)
         sugg2 = self.repos.resolveDependencies(label, depList, *args, **kw)
-        for depSet, trovesByDep in sugg.iteritems():
+        for depSet, trovesByDep in sugg.items():
             for idx, troveList in enumerate(trovesByDep):
                 if not troveList:
                     troveList.extend(sugg2[depSet][idx])
@@ -298,7 +298,7 @@ class TroveSourceMesh(trovesource.SearchableTroveSource):
     def resolveDependenciesByGroups(self, troveList, depList):
         sugg = self.extraSource.resolveDependencies(None, depList)
         sugg2 = self.repos.resolveDependenciesByGroups(troveList, depList)
-        for depSet, trovesByDep in sugg.iteritems():
+        for depSet, trovesByDep in sugg.items():
             for idx, troveList in enumerate(trovesByDep):
                 if not troveList:
                     troveList.extend(sugg2[depSet][idx])
@@ -390,7 +390,7 @@ class BuiltTroveSource(trovesource.SimpleTroveSource):
 
     def resolveDependencies(self, label, depList, leavesOnly=False):
         suggMap = self.depDb.resolve(label, depList)
-        for depSet, solListList in suggMap.iteritems():
+        for depSet, solListList in suggMap.items():
             newSolListList = []
             for solList in solListList:
                 if not self._allowNoLabel and label:
@@ -420,9 +420,9 @@ class ResolutionMesh(resolvemethod.BasicResolutionMethod):
                 suggMap[depSet] = [[] for x in depSet.iterDeps() ]
             if depSet not in suggMap2:
                 suggMap2[depSet] = [[] for x in depSet.iterDeps() ]
-        for depSet, results in suggMap.iteritems():
+        for depSet, results in suggMap.items():
             mainResults = suggMap2[depSet]
-            for troveList1, troveList2 in itertools.izip(results, mainResults):
+            for troveList1, troveList2 in zip(results, mainResults):
                 troveList2.extend(troveList1)
         return suggMap2
 
@@ -494,25 +494,25 @@ class rMakeResolveSource(ResolutionMesh):
 
     def _resolveIntraTroveDeps(self, intraDeps):
         trovesToGet = []
-        for depSet, _deps in intraDeps.iteritems():
-            for dep, troveTups in _deps.iteritems():
+        for depSet, _deps in intraDeps.items():
+            for dep, troveTups in _deps.items():
                 trovesToGet.extend(troveTups)
         hasTroves = self.troveSource.hasTroves(trovesToGet)
         if isinstance(hasTroves, list):
-            hasTroves = dict(itertools.izip(trovesToGet, hasTroves))
+            hasTroves = dict(zip(trovesToGet, hasTroves))
 
         results = {}
-        for depSet, _deps in intraDeps.iteritems():
+        for depSet, _deps in intraDeps.items():
             d = {}
             results[depSet] = d
-            for dep, troveTups in _deps.iteritems():
+            for dep, troveTups in _deps.items():
                 d[dep] = [ x for x in troveTups if hasTroves[x] ]
         return results
 
     def resolveDependencies(self):
         sugg = ResolutionMesh.resolveDependencies(self)
         intraDepSuggs = self._resolveIntraTroveDeps(self.intraDeps)
-        for depSet, intraDeps in self.intraDeps.iteritems():
+        for depSet, intraDeps in self.intraDeps.items():
             for idx, (depClass, dep) in enumerate(depSet.iterDeps(sort=True)):
                 if depClass.tag == deps.DEP_CLASS_TROVES:
                     if (dep in intraDepSuggs[depSet]

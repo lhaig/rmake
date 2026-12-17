@@ -104,7 +104,7 @@ def getJobsToDisplay(dcfg, client, jobId=None, troveSpecs=None,
         for job in jobList:
             results = job.findTrovesWithContext(None, troveSpecs, None,
                                                 allowMissing=True)
-            allTups = list(itertools.chain(*results.itervalues()))
+            allTups = list(itertools.chain(*iter(results.values())))
             if allTups:
                 newJobList.append((job, allTups))
         return newJobList
@@ -150,26 +150,26 @@ def displayJobInfo(client, jobId=None, troveSpecs=[], displayTroves=False,
 
 def getOldTime(t):
     diff = int(time.time() - t)
-    days = diff / (3600 * 24)
+    days = diff // (3600 * 24)
     if days > 14:
-        return '%s weeks ago' % (days / 7)
+        return '%s weeks ago' % (days // 7)
     if days > 7:
-        return '%s week ago' % (days / 7)
+        return '%s week ago' % (days // 7)
     elif days > 1:
         return '%s days ago' % (days)
     else:
-        hours = (diff / 3600) % 24
+        hours = (diff // 3600) % 24
         if days:
             return '1 day, %s hours ago' % hours
         elif hours:
             if hours == 1:
                 return '1 hour ago'
             return '%s hours ago' % hours
-        elif diff / 60 == 1:
+        elif diff // 60 == 1:
             return '1 minute ago'
-        elif diff / 60 == 0:
+        elif diff // 60 == 0:
             return 'just now'
-        return '%s minutes ago' % (diff / 60)
+        return '%s minutes ago' % (diff // 60)
 
 def displayOneJob(dcfg, job, troveTupList, out=sys.stdout):
     if dcfg.displayJobs:
@@ -186,9 +186,9 @@ def displayOneJob(dcfg, job, troveTupList, out=sys.stdout):
                 return
             mainConfig = configs.pop('')
             mainConfig.setDisplayOptions(showContexts=True)
-            for ctxName, config in configs.items():
+            for ctxName, config in list(configs.items()):
                 ncfg = config.__class__()
-                for k, v in config.iteritems():
+                for k, v in config.items():
                     if k in mainConfig and mainConfig[k] != v:
                         ncfg.setValue(k, v)
                     else:
@@ -297,12 +297,12 @@ def getFlavorSpecs(job):
             continue
         for nvf in trove.iterBuiltTroves():
             flavorsByName.setdefault(nvf[0], []).append(nvf[2])
-    for name, flavorList in flavorsByName.items():
-	allFlavors = []
+    for name, flavorList in list(flavorsByName.items()):
+        allFlavors = []
         for flavor in flavorList:
             archFlags = flavorutil.getArchFlags(flavor, withFlags=False)
             flavorsByName[name, flavor] = archFlags
-	if len(set(allFlavors)) != len(allFlavors):
+        if len(set(allFlavors)) != len(allFlavors):
             diffs = deps.flavorDifferences(flavorList)
             for flavor in flavorList:
                  archFlags = flavorsByName[name, flavor]
@@ -414,7 +414,7 @@ def listChroots(client, cfg, allChroots=False):
         chrootsByHost.setdefault(chroot.host, []).append(chroot)
     for host in sorted(chrootsByHost):
         if host != '_local_':
-            print '%s:' % host
+            print('%s:' % host)
         for chroot in chrootsByHost[host]:
             if chroot.active or allChroots:
                 displayChroot(chroot)
@@ -441,4 +441,4 @@ def displayChroot(chroot):
     else:
         jobInfo = '[Unknown]'
 
-    print '   %-18s %s' % (name, jobInfo)
+    print('   %-18s %s' % (name, jobInfo))

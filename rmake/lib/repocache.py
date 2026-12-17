@@ -18,7 +18,7 @@
 """
 Cache of changesets.
 """
-from StringIO import StringIO
+from io import StringIO
 import os
 import itertools
 import tempfile
@@ -136,7 +136,7 @@ class RepositoryCache(object):
         csList = self.getChangeSetsForTroves(repos, troveList, withFiles,
                                              withFileContents, callback)
         l = []
-        for cs, info in itertools.izip(csList, troveList):
+        for cs, info in zip(csList, troveList):
             if cs is None:
                 l.append(None)
                 continue
@@ -173,12 +173,12 @@ class RepositoryCache(object):
         if [ x for x in allToFind if x]:
             allResults = repos.resolveDependenciesByGroups(groupTroves,
                                                            allToFind)
-            for found, toFind, missingIdx in itertools.izip(allFound,
+            for found, toFind, missingIdx in zip(allFound,
                                                             allToFind,
                                                             allMissing):
                 if toFind.isEmpty():
                     continue
-                iter = itertools.izip(missingIdx, toFind.iterDeps(sort=True), 
+                iter = zip(missingIdx, toFind.iterDeps(sort=True), 
                                       allResults[toFind])
                 for (idx, depHash), (depClass, dependency), resultList in iter:
                     found[idx] = resultList
@@ -191,7 +191,7 @@ class RepositoryCache(object):
                     s.seek(0)
                     self.store.addFile(s, depHash, integrityCheck=False)
         allResults = {}
-        for result, depSet in itertools.izip(allFound, depList):
+        for result, depSet in zip(allFound, depList):
             allResults[depSet] = result
         return allResults
 
@@ -288,7 +288,7 @@ class RepositoryCache(object):
         total = len(needed)
         newContents = repos.getFileContents([x[1] for x in needed],
                                             callback=callback)
-        itemList = itertools.izip(newContents, needed)
+        itemList = zip(newContents, needed)
         for content, (idx, (fileId, fileVersion), fileHash) in itemList:
             if not self.readOnly:
                 self.store.addFile(content.get(), fileHash,
@@ -328,4 +328,4 @@ class LazyFileCache(util.LazyFileCache):
     # to read /proc/self/fd
 
     def _getFdCount(self):
-        return len([ x for x in self._fdMap.values() if x._realFd is not None])
+        return len([ x for x in list(self._fdMap.values()) if x._realFd is not None])

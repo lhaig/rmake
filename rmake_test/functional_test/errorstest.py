@@ -24,7 +24,7 @@ class ErrorsTest(rmakehelp.RmakeHelper):
         client = self.getRmakeHelper()
         try:
             client.client.getJob(1)
-        except errors.JobNotFound, err:
+        except errors.JobNotFound as err:
             assert(str(err) == 'JobNotFound: Could not find job with jobId 1')
         else:
             assert(False)

@@ -46,7 +46,7 @@ class LoadTroveTest(rmakehelp.RmakeHelper):
         job = self.newJob(loadInstalled, buildConfig=buildCfg)
         b = builder.Builder(self.rmakeCfg, job)
         b.initializeBuild()
-        buildTrove = job.iterTroves().next()
+        buildTrove = next(job.iterTroves())
         assert(buildTrove.packages == set(['loadinstalled', 'loaded-1']))
 
     def testLoadInstalledFromBuildingTroves(self):
@@ -88,7 +88,7 @@ class LoadTroveTest(rmakehelp.RmakeHelper):
         job = self.newJob(loadInstalled, buildConfig=buildCfg)
         b = builder.Builder(self.rmakeCfg, job)
         b.initializeBuild()
-        buildTrove = job.iterTroves().next()
+        buildTrove = next(job.iterTroves())
         assert(buildTrove.packages == set(['loadinstalled', 'loaded-1']))
 
     def testLoad2LevelsDeep(self):
@@ -109,7 +109,7 @@ class LoadTroveTest(rmakehelp.RmakeHelper):
         job = self.newJob(loadInstalled, buildConfig=buildCfg)
         b = builder.Builder(self.rmakeCfg, job)
         b.initializeBuild()
-        buildTrove = job.iterTroves().next()
+        buildTrove = next(job.iterTroves())
         assert(buildTrove.packages == set(['loadinstalled', 'loaded-1']))
         assert(buildTrove.getLoadedSpecs() ==
                  dict(loaded=(loadedSrc.getNameVersionFlavor(),
@@ -125,10 +125,10 @@ class LoadTroveTest(rmakehelp.RmakeHelper):
         loader, recipeClass = recipeutil.loadRecipeClass(repos, n, v, f,
                                    overrides = buildTrove.getLoadedSpecs())[0:2]
         if hasattr(loader, 'getLoadedSpecs'):
-            assert(loader.getLoadedSpecs().values()[0][0]
+            assert(list(loader.getLoadedSpecs().values())[0][0]
                     == loadedSrc.getNameVersionFlavor())
         else:
-            assert(recipeClass._loadedSpecs.values()[0][0] \
+            assert(list(recipeClass._loadedSpecs.values())[0][0] \
                     == loadedSrc.getNameVersionFlavor())
 
         # test that again, except for this time, make sure that cook
@@ -138,7 +138,7 @@ class LoadTroveTest(rmakehelp.RmakeHelper):
         b = builder.Builder(self.rmakeCfg, job)
         txt = self.captureOutput(b.build)[1]
         assert(b.job.isBuilt())
-        buildTrove = b.job.iterTroves().next()
+        buildTrove = next(b.job.iterTroves())
         builtTroves = repos.getTroves([ x for x in buildTrove.getBinaryTroves()
                                         if ':' not in x[0]])
         builtTroves = dict((x.getName(), x) for x in builtTroves)

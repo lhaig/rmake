@@ -47,7 +47,7 @@ def commitJobs(conaryclient, jobList, reposName, message=None,
             alreadyCommitted.append(job)
         else:
             jobsToCommit[job.jobId] = job
-    jobsToCommit = jobsToCommit.values() # dedup job list
+    jobsToCommit = list(jobsToCommit.values()) # dedup job list
 
     if not jobsToCommit:
         err = 'Job(s) already committed'
@@ -91,7 +91,7 @@ def commitJobs(conaryclient, jobList, reposName, message=None,
         source.searchAsDatabase()
         matches = source.findTroves(None, excludeSpecs, None, allowMissing=True)
         trvMatches = []
-        for excludeSpec, matchList in matches.iteritems():
+        for excludeSpec, matchList in matches.items():
             contexts = excludeSpecsWithContext[excludeSpec]
             for match in matchList:
                 for trv in troveMap[match]:
@@ -180,7 +180,7 @@ def commitJobs(conaryclient, jobList, reposName, message=None,
             trovesByNBF[nbf] = trove, troveTup[1]
             branchMap[branch] = targetBranch
 
-    for nbf, (trove, tupVersion) in trovesByNBF.items():
+    for nbf, (trove, tupVersion) in list(trovesByNBF.items()):
         if tupVersion.branch() != nbf[1]:
             trovesToClone.append((nbf[0], tupVersion, nbf[2]))
 
@@ -262,7 +262,7 @@ def _checkOutdatedSources(repos, sourceTups):
     def _getShadowedFrom(repos, shadowSpecs):
         results = repos.findTroves(None, shadowSpecs, None, getLeaves=False)
         shadowedFrom = {}
-        for troveSpec, shadowedTups in results.iteritems():
+        for troveSpec, shadowedTups in results.items():
             versions = (x[1] for x in shadowedTups)
             found = False
             # ordered by latest version first
@@ -276,8 +276,8 @@ def _checkOutdatedSources(repos, sourceTups):
     def _getLatest(repos, latestSpecs):
         results = repos.findTroves(None, latestSpecs, None,
                                    allowMissing=True)
-        versions = [x[0][1] for x in results.values()]
-        return dict(itertools.izip(results.keys(), versions))
+        versions = [x[0][1] for x in list(results.values())]
+        return dict(zip(list(results.keys()), versions))
 
     outdated = []
     shadowSpecs = {}
@@ -290,7 +290,7 @@ def _checkOutdatedSources(repos, sourceTups):
     shadowedFrom = _getShadowedFrom(repos, shadowSpecs)
     if shadowedFrom:
         latest = _getLatest(repos, latestSpecs)
-        for troveSpec, shadowedFrom in shadowedFrom.iteritems():
+        for troveSpec, shadowedFrom in shadowedFrom.items():
             latestVersion = latest[troveSpec]
             if latestVersion != shadowedFrom:
                 outdated.append((troveSpec[0], shadowedFrom, latestVersion))
@@ -324,7 +324,7 @@ def updateRecipes(repos, cfg, recipeList, committedSources):
                     checkin.nologUpdateSrc(repos, [recipeDir])
                 except checkin.builderrors.UpToDate:
                     pass # Don't mention if the source is already up to date
-                except checkin.builderrors.CheckinError, e:
+                except checkin.builderrors.CheckinError as e:
                     e.logError()
                 except AttributeError:
                     checkin.updateSrc(repos, [recipeDir])

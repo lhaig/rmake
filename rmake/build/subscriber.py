@@ -221,7 +221,7 @@ class _EventListFreezer(object):
     def freeze_JOB_LOADED(class_, apiVer, data):
         return [ data[0], [ (freeze('troveContextTuple', trove),
             freeze('LoadTroveResult', result))
-            for (trove, result) in data[1].iteritems() ] ]
+            for (trove, result) in data[1].items() ] ]
 
     @classmethod
     def freeze_JOB_FAILED(class_, apiVer, data):

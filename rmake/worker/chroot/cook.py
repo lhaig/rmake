@@ -111,13 +111,13 @@ def cookTrove(cfg, repos, logger, name, version, flavorList, targetLabel,
     fd, csFile = tempfile.mkstemp(dir=cfg.root + '/tmp',
                                   prefix='rmake-%s-' % name,
                                   suffix='.ccs')
-    os.chmod(csFile, 0644)
+    os.chmod(csFile, 0o644)
     os.close(fd)
     logPath = cfg.root + '/tmp/rmake/%s-%s.log' % (name,
                                     version.trailingRevision())
     logFile = logfile.LogFile(logPath)
-    os.chmod(logPath, 0664)
-    os.chmod(cfg.root + '/tmp/rmake', 0775)
+    os.chmod(logPath, 0o664)
+    os.chmod(cfg.root + '/tmp/rmake', 0o775)
 
     results = CookResults(name, version, flavorList)
 
@@ -133,7 +133,7 @@ def cookTrove(cfg, repos, logger, name, version, flavorList, targetLabel,
                 os.close(inF)
                 os.setpgid(0, 0)
                 # don't accidentally make world writable files
-                os.umask(0022)
+                os.umask(0o022)
                 # don't allow us to create core dumps
                 resource.setrlimit(resource.RLIMIT_CORE, (0,0))
                 log.setVerbosity(log.DEBUG)
@@ -142,7 +142,7 @@ def cookTrove(cfg, repos, logger, name, version, flavorList, targetLabel,
                            loadSpecsList,
                            csFile, buildReqs=buildReqs, crossReqs=crossReqs,
                            failureFd=outF, logger=logger)
-            except Exception, msg:
+            except Exception as msg:
                 if len(flavorList) > 1:
                     errMsg = 'Error cooking %s=%s with flavors %s: %s' % \
                         (name, version, ', '.join([str(x) for x in flavorList]),
@@ -185,7 +185,7 @@ def getResults(results, pid, inF, csFile):
         while buffer:
             errReason.append(buffer)
             buffer = os.read(inF, 1024)
-        errReason = ''.join(errReason)
+        errReason = b''.join(errReason).decode('utf-8')
         errTag, data = errReason.split('\002', 1)
         results.setFailureReason(thaw('FailureReason', (errTag, data)))
     os.close(inF)
@@ -195,7 +195,7 @@ def stopBuild(results, pid, inF, csFile):
     log.info('killing %s' % pid)
     try:
         os.kill(-pid, signal.SIGTERM)
-    except OSError, err:
+    except OSError as err:
         if err.errno != errno.ESRCH:
             raise
         # Process is either dead or already reaped. Do waitpid() to make sure
@@ -205,7 +205,7 @@ def stopBuild(results, pid, inF, csFile):
     while timeSlept < 10:
         try:
             gotResult, status = os.waitpid(pid, os.WNOHANG)
-        except OSError, err:
+        except OSError as err:
             if err.errno != errno.ECHILD:
                 raise
             # Process died and someone else reaped it.
@@ -222,7 +222,7 @@ def stopBuild(results, pid, inF, csFile):
         log.warning('pid %s did not respond to kill, trying SIGKILL' % pid)
         try:
             os.kill(-pid, signal.SIGKILL)
-        except OSError, err:
+        except OSError as err:
             if err.errno != errno.ESRCH:
                 raise
             else:
@@ -237,7 +237,7 @@ def _buildFailed(failureFd, errMsg, traceBack=''):
     frz = '\002'.join(str(x) for x in freeze('FailureReason',
                                 BuildFailed(errMsg, traceBack)))
     if failureFd is not None:
-        os.write(failureFd, frz)
+        os.write(failureFd, frz.encode('utf-8'))
         os.close(failureFd)
     os._exit(1)
 
@@ -267,7 +267,7 @@ def _cookTrove(cfg, repos, name, version, flavorList, targetLabel,
     if not isinstance(loadSpecsList, (tuple, list)):
         loadSpecsList = [loadSpecsList] * len(flavorList)
 
-    for flavor, loadSpecs in itertools.izip(flavorList, loadSpecsList):
+    for flavor, loadSpecs in zip(flavorList, loadSpecsList):
         try:
             logger.debug('Cooking %s=%s[%s] to %s (stored in %s)' % \
                          (name, version, flavor, targetLabel, csFile))
@@ -284,7 +284,7 @@ def _cookTrove(cfg, repos, name, version, flavorList, targetLabel,
             recipeClasses.append(recipeClass)
             recipeClass.buildRequirementsOverride = buildReqs
             recipeClass.crossRequirementsOverride = crossReqs
-        except Exception, msg:
+        except Exception as msg:
             errMsg = 'Error loading recipe %s=%s[%s]: %s' % \
                                             (name, version, flavor, str(msg))
             _buildFailed(failureFd, errMsg, traceback.format_exc())
@@ -329,7 +329,7 @@ def _cookTrove(cfg, repos, name, version, flavorList, targetLabel,
         if targetLabel == version.trailingLabel():
             targetLabel = None
 
-    except Exception, msg:
+    except Exception as msg:
         errMsg = 'Error initializing cook environment %s=%s[%s]: %s' % \
                                             (name, version, flavor, str(msg))
         _buildFailed(failureFd, errMsg, traceback.format_exc())
@@ -367,7 +367,7 @@ def _cookTrove(cfg, repos, name, version, flavorList, targetLabel,
             errMsg = 'Error building recipe %s=%s[%s]: %s' % (name, version,
                                                               flavor, msg)
             _buildFailed(failureFd, errMsg)
-    except Exception, msg:
+    except Exception as msg:
         errMsg = 'Error building recipe %s=%s[%s]: %s' % (name, version,
                                                           flavor, str(msg))
         _buildFailed(failureFd, errMsg, traceback.format_exc())
@@ -379,7 +379,7 @@ def setupEnvironment():
     troves.
     """
     skipenv = set(['DISPLAY', 'STY', 'COVERAGE_DIR'])
-    for key in os.environ.keys():
+    for key in list(os.environ.keys()):
         if key not in skipenv:
             del os.environ[key]
     for line in os.popen('/bin/bash -l -c env'):

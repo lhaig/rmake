@@ -21,17 +21,16 @@ external servers
 """
 import base64
 import fcntl
-import IN
 import pwd
 import sys
 import os
-from SimpleXMLRPCServer import (SimpleXMLRPCServer, SimpleXMLRPCRequestHandler,
+from xmlrpc.server import (SimpleXMLRPCServer, SimpleXMLRPCRequestHandler,
                                 SimpleXMLRPCDispatcher)
-import xmlrpclib
+import xmlrpc.client
 import socket
-import SocketServer
+import socketserver
 import struct
-import urllib
+import urllib.request, urllib.parse, urllib.error
 
 from rmake.lib import localrpc
 from rmake.lib import xmlrpc_null
@@ -39,14 +38,8 @@ from rmake.lib import xmlrpc_null
 
 # Secure server support
 try:
-    open_https = urllib.URLopener.open_https
-    try:
-        from M2Crypto import SSL
-        from M2Crypto.SSL import SSLError
-    finally:
-        # M2Crypto calls it "minor brain surgery" to replace this fn behind
-        # people's backs.  I call it brain dead library behavior.
-        urllib.URLopener.open_https = open_https
+    from M2Crypto import SSL
+    from M2Crypto.SSL import SSLError
 except ImportError:
     SSLError = None.__class__
     SSL = None
@@ -88,7 +81,7 @@ class HttpAuth(AuthObject):
         self.headers = headers
         if 'Authorization' in self.headers:
             userInfo = self.headers['Authorization']
-            userPass = base64.b64decode(userInfo[6:])
+            userPass = base64.b64decode(userInfo[6:]).decode('utf-8')
             if userPass.count(":") > 1:
                 raise RuntimeError('Password may not contain colons')
             user, password = userPass.split(':')
@@ -117,7 +110,7 @@ class SocketAuth(HttpAuth):
 
     def __init__(self, request, client_address):
         # get the peer credentials
-        buf = request.getsockopt(socket.SOL_SOCKET, IN.SO_PEERCRED, 12)
+        buf = request.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
         creds = struct.unpack('iii', buf)
         self.pid = creds[0]
         self.uid = creds[1]
@@ -151,6 +144,16 @@ class QuietXMLRPCRequestHandler(SimpleXMLRPCRequestHandler):
 
 
 class AuthenticatedXMLRPCRequestHandler(QuietXMLRPCRequestHandler):
+
+    def handle_one_request(self):
+        try:
+            QuietXMLRPCRequestHandler.handle_one_request(self)
+        except ValueError as err:
+            # The response handler closes the stream itself once the
+            # response is sent, and http.server then tries to flush it.
+            if not (self.wfile.closed and 'closed file' in str(err)):
+                raise
+            self.close_connection = True
 
     def do_POST(self):
         # reads in from self.rfile.
@@ -197,7 +200,7 @@ class XMLRPCResponseHandler(object):
         pass
 
     def serializeResponse(self, response):
-        if isinstance(response, xmlrpclib.Fault):
+        if isinstance(response, xmlrpc.client.Fault):
             self.ok = False
             response = xmlrpc_null.dumps(response)
         else:
@@ -270,11 +273,11 @@ class AuthenticatedXMLRPCDispatcher(SimpleXMLRPCDispatcher):
         # generate response
         try:
             self._dispatch(method, self.auth, responseHandler, params)
-        except xmlrpclib.Fault, fault:
+        except xmlrpc.client.Fault as fault:
             responseHandler.sendResponse(fault)
         except:
             responseHandler.sendResponse(
-                xmlrpclib.Fault(1, "%s:%s" % (sys.exc_type, sys.exc_value)))
+                xmlrpc.client.Fault(1, "%s:%s" % (sys.exc_info()[0], sys.exc_info()[1])))
 
     def _dispatch(self, method, auth, response_method, params):
         params = (self.auth, response_method, params)
@@ -300,7 +303,7 @@ class AuthenticatedXMLRPCServer(AuthenticatedXMLRPCDispatcher, SimpleXMLRPCServe
         self.port = self.socket.getsockname()[1]
         if self.ssl:
             if SSL is None:
-                print "Please install m2crypto"
+                print("Please install m2crypto")
                 sys.exit(1)
             ctx = SSL.Context("sslv23")
             # Server cert + key
@@ -318,7 +321,7 @@ class AuthenticatedXMLRPCServer(AuthenticatedXMLRPCDispatcher, SimpleXMLRPCServe
     def handle_request(self):
         try:
             return SimpleXMLRPCServer.handle_request(self)
-        except SSLError, e:
+        except SSLError as e:
             return
 
 
@@ -329,12 +332,12 @@ class UnixDomainAuthenticatedXMLRPCRequestHandler(
 
 
 class UnixDomainAuthenticatedXMLRPCServer(AuthenticatedXMLRPCDispatcher,
-                                      SocketServer.UnixStreamServer):
+                                      socketserver.UnixStreamServer):
     def __init__(self, path,
             requestHandler=UnixDomainAuthenticatedXMLRPCRequestHandler,
             logRequests=1):
         self.logRequests = logRequests
         AuthenticatedXMLRPCDispatcher.__init__(self)
         umask = os.umask(0)
-        SocketServer.UnixStreamServer.__init__(self, path, requestHandler)
+        socketserver.UnixStreamServer.__init__(self, path, requestHandler)
         os.umask(umask)

@@ -63,9 +63,9 @@ class AbstractChroot(object):
         # NOTE: we don't actually manage mount points any more.
         # This funtion is left in place to help document what the chroothelper
         # does.
-        self.addDir(toDir, mode=0755)
+        self.addDir(toDir, mode=0o755)
 
-    def addDir(self, directory, mode=0755, uid=0, gid=0):
+    def addDir(self, directory, mode=0o755, uid=0, gid=0):
         """
             Adds directory to be created when root is instantiated
         """
@@ -175,7 +175,7 @@ class BasicChroot(AbstractChroot):
                 shutil.copy(sourceFile, target)
                 if mode is not None:
                     os.chmod(target, mode)
-            except (IOError, OSError), e:
+            except (IOError, OSError) as e:
                 raise errors.OpenError(
                     'Could not copy in file %s to %s: %s' % (sourceFile, 
                                                              targetFile, e))
@@ -194,7 +194,7 @@ class BasicChroot(AbstractChroot):
             log.debug("copying dir %s into chroot:%s", sourceDir, targetDir)
             try:
                 shutil.copytree(sourceDir, os.path.realpath(targetDir))
-            except shutil.Error, e:
+            except shutil.Error as e:
                 errorList = '\n'.join('cannot copy %s to %s: %s' % x 
                                     for x in e.args[0])
                 raise errors.OpenError(

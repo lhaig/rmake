@@ -30,7 +30,7 @@ class BaseAuthenticationCache(object):
         self.key = os.urandom(20)
 
     def _makeSessionId(self, authItemList):
-        blob = '\0'.join([str(x) for x in authItemList])
+        blob = '\0'.join([str(x) for x in authItemList]).encode('utf-8')
         return hmac.new(self.key, blob, hashlib.sha1).hexdigest()
 
     def cache(self, authItemList):
@@ -46,6 +46,11 @@ class AuthenticationCache(BaseAuthenticationCache):
         self.db = db
         self.lastPurge = 0
         BaseAuthenticationCache.__init__(self)
+
+    def _makeSessionId(self, authItemList):
+        # The AuthCache column is binary; the memcache variant keys on text.
+        return BaseAuthenticationCache._makeSessionId(
+            self, authItemList).encode('ascii')
 
     def cache(self, authItemList):
         sessionId =  self._makeSessionId(authItemList)

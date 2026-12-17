@@ -29,7 +29,7 @@ attributes of the message using a uri format:
 A subscribe request of /foo?a=b will listen to foo messages if attribute
 a of the message has value "b".
 """
-import asyncore
+from rmake.lib import _asyncore as asyncore
 import errno
 import optparse
 import os
@@ -39,7 +39,7 @@ import socket
 import sys
 import time
 import traceback
-import urllib
+import urllib.request, urllib.parse, urllib.error
 
 from rmake import errors
 from rmake.lib import apirpc
@@ -86,13 +86,13 @@ class MessageBus(apirpc.ApiServer):
         self._server.close()
         for session in self._pendingSessions:
             session.close()
-        for session in self._sessions.itervalues():
+        for session in self._sessions.values():
             if session is not None:
                 session.close()
         apirpc.ApiServer._close(self)
 
     def listSessions(self):
-        return [ x for x in self._sessions.values() if x is not None ]
+        return [ x for x in list(self._sessions.values()) if x is not None ]
 
     def _callLocalMethod(self, m, fromSession):
         m.thawPayloadStream()
@@ -159,7 +159,7 @@ class MessageBus(apirpc.ApiServer):
         return self._server.getPort()
 
     def hasMessages(self):
-        return bool([ x for x in self._sessions.itervalues() 
+        return bool([ x for x in self._sessions.values() 
                       if x and x.writable()])
 
     def handleRequestIfReady(self, sleepTime=None):
@@ -228,7 +228,7 @@ class MessageBus(apirpc.ApiServer):
                 if not sent:
                     self._logger.info('Message %s %s dropped.',
                             m.getMessageId(), m.headers.messageType)
-        except Exception, err:
+        except Exception as err:
             self._logger.error('Error handling message %s: %s\n%s' % (
                                m.getMessageId(), err, traceback.format_exc()))
             # we couldn't handle this message, we couldn't even send them
@@ -288,7 +288,7 @@ class SessionManager(asyncore.dispatcher):
         self.del_channel()
         try:
             self.socket.close()
-        except socket.error, why:
+        except socket.error as why:
             if why.args[0] not in (errno.ENOTCONN, errno.EBADF):
                 raise
 
@@ -351,7 +351,7 @@ class SessionManager(asyncore.dispatcher):
         """
         try:
             self.messageProcessor.sendData(self)
-        except socket.error, err:
+        except socket.error as err:
             if err.args[0] in (errno.EBADF, errno.EPIPE, errno.ECONNRESET):
                 self.logger.error('Socket closed when write attempted to %s.  Disconnecting' % self.sessionId)
             else:
@@ -376,7 +376,7 @@ class SubscriptionManager(object):
             if m.getTargetId() and m.getTargetId() != subscriber.sessionId:
                 continue
             found = True
-            for key, value in pattern.iteritems():
+            for key, value in pattern.items():
                 if getattr(m.headers, key, None) != value:
                     found = False
             if found:
@@ -388,12 +388,12 @@ class SubscriptionManager(object):
             A subscribe request of /foo?a=b will listen to foo messages 
             if attribute a of the message has value "b".
         """
-        channel, attrs = urllib.splitquery(channel)
+        channel, attrs = urllib.parse.splitquery(channel)
         pattern = {}
         if attrs:
-            attr, rest = urllib.splitattr(attrs)
+            attr, rest = urllib.parse.splitattr(attrs)
             for attr in [attr] + rest:
-                key, value = urllib.splitvalue(attr)
+                key, value = urllib.parse.splitvalue(attr)
                 pattern[key] = value
         self._subscribers.setdefault(channel, []).append((session, pattern))
 
@@ -401,7 +401,7 @@ class SubscriptionManager(object):
         """
         Delete all subscriptions by a particular C{session}.
         """
-        for channel, subscribers in self._subscribers.items():
+        for channel, subscribers in list(self._subscribers.items()):
             self._subscribers[channel] = [x for x in subscribers
                     if x[0] is not session]
 
@@ -445,7 +445,7 @@ class MessageBusListener(asyncore.dispatcher):
         c = None
         try:
             csock, caddr = self.accept()
-        except socket.error, err:
+        except socket.error as err:
             if err.args[0] == errno.EMFILE:
                 # Too many open files
                 self.logger.error("Could not accept connection: too many "

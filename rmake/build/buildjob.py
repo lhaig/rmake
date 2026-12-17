@@ -50,7 +50,7 @@ sys.modules[__name__].__dict__.update(jobStates)
 
 
 stateNames = dict([(x[1], x[0].split('_')[-1].capitalize()) \
-                   for x in jobStates.iteritems()])
+                   for x in jobStates.items()])
 
 # only need to specify names that differ from their variable name
 stateNames.update({
@@ -120,7 +120,7 @@ class _AbstractBuildJob(trovesource.SearchableTroveSource):
             contextLists.setdefault((n,v,f), []).append(c)
         results = self.findTroves(labelPath, contextLists, *args, **kw)
         finalResults = {}
-        for troveSpec, troveList in results.iteritems():
+        for troveSpec, troveList in results.items():
             for context in contextLists[troveSpec]:
                 l = []
                 finalResults[troveSpec + (context,)] = l
@@ -166,24 +166,24 @@ class _AbstractBuildJob(trovesource.SearchableTroveSource):
 
     def iterTroveList(self, withContexts=False):
         if withContexts:
-            return self.troves.iterkeys()
+            return iter(self.troves.keys())
         else:
-            return self.troveContexts.iterkeys()
+            return iter(self.troveContexts.keys())
 
     def iterLoadableTroveList(self):
-        return (x[0] for x in self.troves.iteritems() if not x[1].isSpecial())
+        return (x[0] for x in self.troves.items() if not x[1].isSpecial())
 
     def iterLoadableTroves(self):
-        return (x for x in self.troves.itervalues() if not x.isSpecial())
+        return (x for x in self.troves.values() if not x.isSpecial())
 
     def getSpecialTroves(self):
-        return [ x for x in self.troves.itervalues() if x.isSpecial() ]
+        return [ x for x in self.troves.values() if x.isSpecial() ]
 
     def getTrove(self, name, version, flavor, context=''):
         return self.troves[name, version, flavor, context]
 
     def iterTroves(self):
-        return self.troves.itervalues()
+        return iter(self.troves.values())
 
 
     def getStateName(self):
@@ -299,7 +299,7 @@ class _AbstractBuildJob(trovesource.SearchableTroveSource):
             trove.setConfig(configDict[trove.getContext()])
 
     def iterConfigList(self):
-        return self.configs.itervalues()
+        return iter(self.configs.values())
 
     def setTroveConfig(self, buildTrove, configObj):
         if buildTrove.getContext() not in self.configs:
@@ -329,20 +329,20 @@ class _FreezableBuildJob(_AbstractBuildJob):
 
     def __freeze__(self, sanitize=False):
         d = {}
-        for attr, attrType in self.attrTypes.iteritems():
+        for attr, attrType in self.attrTypes.items():
             d[attr] = freeze(attrType, getattr(self, attr))
         if self.jobId is None:
             d['jobId'] = ''
 
         d['troves'] = [ (freeze('troveContextTuple', x[0]),
                          x[1] and freeze('BuildTrove', x[1]) or '')
-                        for x in self.troves.iteritems() ]
+                        for x in self.troves.items() ]
         if sanitize:
             freezeClass = 'SanitizedBuildConfiguration'
         else:
             freezeClass = 'BuildConfiguration'
         d['configs'] = [ (x[0], freeze(freezeClass, x[1]))
-                              for x in self.configs.items() ]
+                              for x in list(self.configs.items()) ]
         return d
 
     def writeToFile(self, path, sanitize=False):
@@ -363,10 +363,10 @@ class _FreezableBuildJob(_AbstractBuildJob):
 
         new = class_(thaw(types['jobId'], d.pop('jobId')), [],
                      thaw(types['state'], d.pop('state')))
-        if new.jobId is '':
+        if new.jobId == '':
             new.jobId = None
 
-        for attr, value in d.iteritems():
+        for attr, value in d.items():
             setattr(new, attr, thaw(types[attr], value))
 
         new.troves = dict((thaw('troveContextTuple', x[0]),

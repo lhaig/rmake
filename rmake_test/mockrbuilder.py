@@ -15,11 +15,11 @@
 #
 
 
-import SimpleXMLRPCServer
+import xmlrpc.server
 import signal
 import os
 import time
-import xmlrpclib
+import xmlrpc.client
 
 from rmake.lib import logfile
 
@@ -34,7 +34,7 @@ class MockRbuilder(object):
     def start(self):
         pid = os.fork()
         if pid:
-            self.server = xmlrpclib.ServerProxy(self.url)
+            self.server = xmlrpc.client.ServerProxy(self.url)
             self.pid = pid
             def checkPid():
                 if os.waitpid(pid, os.WNOHANG)[0]:
@@ -45,7 +45,7 @@ class MockRbuilder(object):
                 from rmake.lib import logfile
                 self.logFile = logfile.LogFile(self.logPath)
                 self.logFile.redirectOutput()
-                server = SimpleXMLRPCServer.SimpleXMLRPCServer(
+                server = xmlrpc.server.SimpleXMLRPCServer(
                         ("localhost", self.port), MockRbuilderHandler)
                 server.register_instance(MockRbuilderServer())
                 server.serve_forever()
@@ -53,7 +53,7 @@ class MockRbuilder(object):
                 os._exit(0)
 
     def ping(self, tries=100, sleep=0.1, checkFn=None):
-        for i in xrange(tries):
+        for i in range(tries):
             try:
                 return self.server.ping()
             except Exception:
@@ -68,7 +68,7 @@ class MockRbuilder(object):
         os.waitpid(self.pid, 0)
 
 
-class MockRbuilderHandler(SimpleXMLRPCServer.SimpleXMLRPCRequestHandler):
+class MockRbuilderHandler(xmlrpc.server.SimpleXMLRPCRequestHandler):
     rpc_paths = ('/', '/RPC2', '/xmlrpc-private')
 
             
@@ -82,7 +82,7 @@ class MockRbuilderServer(object):
     def _dispatch(self, method, params):
         try:
             return False, getattr(self, method)(*params)
-        except Exception, e:
+        except Exception as e:
             return True, [str(e)]
 
     def getProjectIdByHostname(self, projectName):

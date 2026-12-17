@@ -221,7 +221,7 @@ class ChrootTest(rmakehelp.RmakeHelper):
             while not data and count < 30:
                 try:
                     data = _readIfReady(master_fd)
-                except OSError, err:
+                except OSError as err:
                     if err.errno == errno.EIO:
                         os.waitpid(pid, 0)
                         raise testsuite.SkipTestException(
@@ -238,7 +238,7 @@ class ChrootTest(rmakehelp.RmakeHelper):
             while not data == expected and count < 60:
                 data += r.sub("sh-X.XX$", str(_readIfReady(master_fd)), 1)
                 count += 1
-            self.assertEquals(data, expected)
+            self.assertEqual(data, expected)
             os.write(master_fd, 'exit\n')
             data = _readIfReady(master_fd)
             while True:
@@ -256,6 +256,6 @@ class ChrootTest(rmakehelp.RmakeHelper):
                     break
                 count += 1
 
-            self.assertEquals(data, expected)
+            self.assertEqual(data, expected)
         finally:
             os.close(master_fd)

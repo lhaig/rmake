@@ -37,32 +37,32 @@ class ChrootManagerTest(rmakehelp.RmakeHelper):
         root3 = root + '/foo-3'
 
         queue = rootmanager.ChrootQueue(root, 2) # limit of two chroots
-        self.assertEquals(queue.requestSlot('foo', [], True),
+        self.assertEqual(queue.requestSlot('foo', [], True),
                           (None, root0))
-        self.assertEquals(queue.requestSlot('foo', [], True),
+        self.assertEqual(queue.requestSlot('foo', [], True),
                           (None, root1))
-        self.assertEquals(queue.requestSlot('foo', [], True), None)
+        self.assertEqual(queue.requestSlot('foo', [], True), None)
 
 
         util.mkdirChain(root0)
         queue.chrootFinished(root0)
-        self.assertEquals(sorted(queue.listOldChroots()), [root0])
-        self.assertEquals(queue.requestSlot('foo', [], True), (root0, root2))
+        self.assertEqual(sorted(queue.listOldChroots()), [root0])
+        self.assertEqual(queue.requestSlot('foo', [], True), (root0, root2))
         util.mkdirChain(root2)
         util.rmtree(root0)
         queue.deleteChroot(root0)
-        self.assertEquals(queue.requestSlot('foo', [], True), None)
+        self.assertEqual(queue.requestSlot('foo', [], True), None)
 
         queue.markBadChroot(root2)
         # we can't reuse root2 anymore - it's marked as bad.  But that means 
         # it's no longer using a space, so we can add a chroot
-        self.assertEquals(queue.requestSlot('foo', [], True), (None, root0))
-        self.assertEquals(queue.requestSlot('foo', [], True), None)
+        self.assertEqual(queue.requestSlot('foo', [], True), (None, root0))
+        self.assertEqual(queue.requestSlot('foo', [], True), None)
 
         def _shorten(x):
             return x[len(root)+1:]
-        self.assertEquals(sorted(queue.listChroots()), [_shorten(x) for x in (root0, root1)])
-        self.assertEquals(sorted(queue.listOldChroots()), [])
+        self.assertEqual(sorted(queue.listChroots()), [_shorten(x) for x in (root0, root1)])
+        self.assertEqual(sorted(queue.listOldChroots()), [])
 
     def testGetBestOldChrootNoReuse(self):
         # If we're not reusing chroots, get the oldest one available.
@@ -102,7 +102,7 @@ class ChrootManagerTest(rmakehelp.RmakeHelper):
             os.stat = _newStat
 
             for dir in root3, root2, root0, root1:
-                self.assertEquals(queue._getBestOldChroot([], False), dir)
+                self.assertEqual(queue._getBestOldChroot([], False), dir)
                 util.rmtree(dir)
         finally:
             os.stat = oldStat
@@ -126,27 +126,27 @@ class ChrootManagerTest(rmakehelp.RmakeHelper):
         self.addDbComponent(db0, 'baz:runtime', ':1', 'is:x86')
 
         buildReqs = [make('foo:runtime', ':1/2-1-1', 'is:x86')]
-        self.assertEquals(queue._getBestOldChroot(buildReqs, True), root0)
-        self.assertEquals(queue2.requestSlot('trvName', buildReqs, True)[0],
+        self.assertEqual(queue._getBestOldChroot(buildReqs, True), root0)
+        self.assertEqual(queue2.requestSlot('trvName', buildReqs, True)[0],
                           None)
         queue2.reset()
 
         buildReqs += [make('bar:runtime', ':1/2-1-1', 'is:x86')]
-        self.assertEquals(queue2.requestSlot('trvName', buildReqs, True)[0],
+        self.assertEqual(queue2.requestSlot('trvName', buildReqs, True)[0],
                           root0)
         # but now root0 is retaken (even though it hasn't been moved yet)
         # make sure that it doesn't show up twice in the "ok" list!
-        self.assertEquals(queue2.requestSlot('trvName', buildReqs, True)[0],
+        self.assertEqual(queue2.requestSlot('trvName', buildReqs, True)[0],
                           None)
         queue2.reset()
 
         buildReqs = [make('foo:runtime', ':1/2-1-1', 'is:x86_64')]
-        self.assertEquals(queue._getBestOldChroot(buildReqs, True), root1)
-        self.assertEquals(queue2.requestSlot('trvName', buildReqs, True)[0],
+        self.assertEqual(queue._getBestOldChroot(buildReqs, True), root1)
+        self.assertEqual(queue2.requestSlot('trvName', buildReqs, True)[0],
                           None)
         queue2.reset()
         buildReqs += [make('bar:runtime', ':1/2-1-1', 'is:x86_64')]
-        self.assertEquals(queue2.requestSlot('trvName', buildReqs, True)[0],
+        self.assertEqual(queue2.requestSlot('trvName', buildReqs, True)[0],
                           root1)
 
         # add extra stuff that doesn't match.  This will make the second
@@ -156,10 +156,10 @@ class ChrootManagerTest(rmakehelp.RmakeHelper):
         self.addDbComponent(db0, 'bzah:runtime', ':1', 'is:x86')
 
         buildReqs = [ make('foo:runtime', ':1/2-1-1', 'is:x86') ]
-        self.assertEquals(queue._getBestOldChroot(buildReqs, True), root1)
+        self.assertEqual(queue._getBestOldChroot(buildReqs, True), root1)
 
         queue2.reset()
-        self.assertEquals(queue2.requestSlot('trvName', buildReqs, True)[0],
+        self.assertEqual(queue2.requestSlot('trvName', buildReqs, True)[0],
                           None)
 
     def testFakeChroot(self):

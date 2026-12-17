@@ -449,8 +449,8 @@ class Migrator(AbstractMigrator):
         return 10
 
     def migrateFrom10(self):
-        sql, = self.db.cursor().execute('select sql from sqlite_master'
-                                        ' where tbl_name="BuildTroves"').next()
+        sql, = next(self.db.cursor().execute('select sql from sqlite_master'
+                                        ' where tbl_name="BuildTroves"'))
         if 'troveType' in sql:
             return 11
         createTroveSettings(self.db)

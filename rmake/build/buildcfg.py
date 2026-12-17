@@ -22,7 +22,7 @@ a superset of a conarycfg file.
 
 import os
 import re
-import urllib
+import urllib.request, urllib.parse, urllib.error
 
 from conary import conarycfg
 from conary import versions
@@ -89,7 +89,7 @@ class CfgUUID(CfgType):
             return ''
         newVal = val.replace('-', '').lower()
         if not re.match('^[0-9a-f]{32}$', newVal):
-            raise ParseError, "Invalid UUID: '%s'" % val
+            raise ParseError("Invalid UUID: '%s'" % val)
         return newVal
 
     def toStrings(self, val, displayOptions):
@@ -168,7 +168,7 @@ class FreezableConfigMixin(object):
         """
         configOptions = dict(prettyPrint=False, expandPaths=True)
         d = {}
-        for name, cfgItem in self._options.iteritems():
+        for name, cfgItem in self._options.items():
             val = self[name]
             # _Path objects may change even when there at the default.
             if (val == cfgItem.default and not isinstance(val, cfgtypes._Path)
@@ -188,7 +188,7 @@ class FreezableConfigMixin(object):
             read from xmlrpc.  Converts back from a set of strings.
         """
         obj = class_()
-        for name, cfgItem in obj._options.iteritems():
+        for name, cfgItem in obj._options.items():
             if name in d:
                 lines = d[name]
                 if not lines and obj[name] is None:
@@ -278,7 +278,7 @@ class BuildConfiguration(conarycfg.ConaryConfiguration, FreezableConfigMixin):
                                    ' to /etc/rmake/rmakerc')
                 self.read(root + '/etc/rmake/clientrc', exception=False)
             self.read(root + '/etc/rmake/rmakerc', exception=False)
-            if os.environ.has_key("HOME"):
+            if "HOME" in os.environ:
                 self.read(root + os.environ["HOME"] + "/" + ".rmakerc",
                           exception=False)
             self.read('rmakerc', exception=False)
@@ -323,7 +323,7 @@ class BuildConfiguration(conarycfg.ConaryConfiguration, FreezableConfigMixin):
         if self.strictMode:
             if not conaryConfig:
                 conaryConfig = conarycfg.ConaryConfiguration(False)
-            for key in self.iterkeys():
+            for key in self.keys():
                 if key not in self._strictOptions and key in conaryConfig:
                     self.resetToDefault(key)
 
@@ -332,7 +332,7 @@ class BuildConfiguration(conarycfg.ConaryConfiguration, FreezableConfigMixin):
 
         # copy in conary config values that we haven't
         # overrided from the rmake config
-        for key in self.iterkeys():
+        for key in self.keys():
             if self.strictMode and key not in self._strictOptions:
                 continue
             if  _shouldOverwrite(key, self, conaryConfig):
@@ -343,7 +343,7 @@ class BuildConfiguration(conarycfg.ConaryConfiguration, FreezableConfigMixin):
             if not self.hasSection(sectionName):
                 self._addSection(sectionName, self._defaultSectionType(self))
             mySection = self.getSection(sectionName)
-            for key in mySection.iterkeys():
+            for key in mySection.keys():
                 if self.strictMode and key not in self._strictOptions:
                     continue
                 if  _shouldOverwrite(key, mySection, conarySection):
@@ -359,11 +359,11 @@ class BuildConfiguration(conarycfg.ConaryConfiguration, FreezableConfigMixin):
 
     def getServerUri(self):
         url = self.rmakeUrl
-        type, rest = urllib.splittype(url)
+        type, rest = urllib.parse.splittype(url)
         if type != 'unix':
-            host, path = urllib.splithost(rest)
-            user, host = urllib.splituser(host)
-            host, port = urllib.splitport(host)
+            host, path = urllib.parse.splithost(rest)
+            user, host = urllib.parse.splituser(host)
+            host, port = urllib.parse.splitport(host)
             if not port:
                 port = 9999
             user = ''
@@ -442,7 +442,7 @@ class BuildConfiguration(conarycfg.ConaryConfiguration, FreezableConfigMixin):
 
     def storeConaryCfg(self, out):
         conaryCfg = conarycfg.ConaryConfiguration(False)
-        for key, value in self.iteritems():
+        for key, value in self.items():
             if self.isDefault(key):
                 continue
             if key in conaryCfg:
@@ -459,7 +459,7 @@ class BuildConfiguration(conarycfg.ConaryConfiguration, FreezableConfigMixin):
         # multi-line macros break conary config files, so provide
         # any macros separately (RMK-996)
         if 'macros' in self:
-            macros = sorted(x for x in self.macros.iteritems())
+            macros = sorted(x for x in self.macros.items())
             if macros:
                 return '\n'.join('%s = %r' % x for x in macros) + '\n'
         return ''

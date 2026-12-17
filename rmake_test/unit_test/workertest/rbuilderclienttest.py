@@ -20,17 +20,17 @@ from testutils import mock
 
 from rmake.worker import rbuilderclient
 from M2Crypto import m2xmlrpclib
-import xmlrpclib
+import xmlrpc.client
 
 class RbuilderClientTest(rmakehelp.RmakeHelper):
     def testRbuilderClient(self):
         client = rbuilderclient.RbuilderClient('https://nonesuchhost.ff', 'foo', 'bar')
-        self.failUnlessEqual(client.server._ServerProxy__host, 'foo:bar@nonesuchhost.ff')
-        self.failUnlessEqual(client.server._ServerProxy__handler, '/xmlrpc-private')
+        self.assertEqual(client.server._ServerProxy__host, 'foo:bar@nonesuchhost.ff')
+        self.assertEqual(client.server._ServerProxy__handler, '/xmlrpc-private')
 
         client = rbuilderclient.RbuilderClient('http://nonesuchhost.ff/rbuilder/', 'foo', 'bar')
-        self.failUnlessEqual(client.server._ServerProxy__host, 'foo:bar@nonesuchhost.ff')
-        self.failUnlessEqual(client.server._ServerProxy__handler, '/rbuilder/xmlrpc-private')
+        self.assertEqual(client.server._ServerProxy__host, 'foo:bar@nonesuchhost.ff')
+        self.assertEqual(client.server._ServerProxy__handler, '/rbuilder/xmlrpc-private')
 
     def testNewBuildWithOptions(self):
         name,ver,flavor = self.makeTroveTuple('group-foo')

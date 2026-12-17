@@ -112,7 +112,8 @@ class _AbstractDisplay(monitor.StatusSubscriber):
         if job.isFinished():
             self._setFinished()
 
-    def _dispatch(self, methodname, (callData, responseHandler, args)):
+    def _dispatch(self, methodname, dispatchArgs):
+        (callData, responseHandler, args) = dispatchArgs
         if methodname.startswith('_'):
             raise NoSuchMethodError(methodname)
         else:
@@ -256,7 +257,8 @@ class JobLogDisplay(_AbstractDisplay):
     def _jobLogUpdated(self, jobId, state, status):
         self._msg('[%d] %s' % (jobId, status))
 
-    def _troveStateUpdated(self, (jobId, troveTuple), state, status):
+    def _troveStateUpdated(self, jobTroveTuple, state, status):
+        (jobId, troveTuple) = jobTroveTuple
         state = buildtrove._getStateName(state)
         if troveTuple[3]:
             name = '%s{%s}' % (troveTuple[0], troveTuple[3])
@@ -267,12 +269,14 @@ class JobLogDisplay(_AbstractDisplay):
             self._msg('[%d] - %s - %s' % (jobId, name, status))
         self.updatePrompt()
 
-    def _troveLogUpdated(self, (jobId, troveTuple), state, status):
+    def _troveLogUpdated(self, jobTroveTuple, state, status):
+        (jobId, troveTuple) = jobTroveTuple
         if self._watchTrove(jobId, troveTuple):
             state = buildtrove._getStateName(state)
             self._msg('[%d] - %s - %s' % (jobId, troveTuple[0], status))
 
-    def _trovePreparingChroot(self, (jobId, troveTuple), host, path):
+    def _trovePreparingChroot(self, jobTroveTuple, host, path):
+        (jobId, troveTuple) = jobTroveTuple
         if not self._watchTrove(jobId, troveTuple):
             return
         if host == '_local_':
@@ -370,20 +374,21 @@ class DisplayState(monitor.StatusSubscriber):
         return self.states[jobId, troveTuple]
 
     def getBuildingTroves(self):
-        return [ x[0] for x in self.states.iteritems()
+        return [ x[0] for x in self.states.items()
                  if x[1] in (buildtrove.TROVE_STATE_BUILDING, 
                              buildtrove.TROVE_STATE_RESOLVING) ]
 
     def updateTrovesForJob(self, jobId):
         self.troves = []
         self.states = {}
-        for state, troveTupleList in self.client.listTrovesByState(jobId).items():
+        for state, troveTupleList in list(self.client.listTrovesByState(jobId).items()):
             for troveTuple in troveTupleList:
                 self.troves.append((jobId, troveTuple))
                 self.states[jobId, troveTuple] = state
         self.troves.sort()
 
-    def _troveStateUpdated(self, (jobId, troveTuple), state, status):
+    def _troveStateUpdated(self, jobTroveTuple, state, status):
+        (jobId, troveTuple) = jobTroveTuple
         if (jobId, troveTuple) not in self.states:
             self.updateTrovesForJob(jobId)
         else:
@@ -434,18 +439,18 @@ class DisplayManager(monitor.StatusSubscriber):
                 method(*args)
             except errors.uncatchableExceptions:
                 raise
-            except Exception, err:
-                print 'Error in handler: %s\n%s' % (err,
-                                                    traceback.format_exc())
+            except Exception as err:
+                print('Error in handler: %s\n%s' % (err,
+                                                    traceback.format_exc()))
         method = getattr(self.display, methodname, None)
         if method:
             try:
                 method(*args)
             except errors.uncatchableExceptions:
                 raise
-            except Exception, err:
-                print 'Error in handler: %s\n%s' % (err,
-                                                    traceback.format_exc())
+            except Exception as err:
+                print('Error in handler: %s\n%s' % (err,
+                                                    traceback.format_exc()))
         return ''
 
     def getCurrentTrove(self):
@@ -525,15 +530,15 @@ class DisplayManager(monitor.StatusSubscriber):
 
     def do_goto(self):
         if not self.state.troves:
-            print 'No troves loaded yet'
+            print('No troves loaded yet')
             return
         self.display.erasePrompt()
         restore_terminal(*self.termInfo)
         try:
-            troveName = raw_input("\nName or part of name of trove: ")
+            troveName = input("\nName or part of name of trove: ")
             troveInfo = self.state.findTroveByName(troveName)
             if not troveInfo:
-                print 'No trove starting with "%s"' % troveName
+                print('No trove starting with "%s"' % troveName)
                 self.display.writePrompt()
                 return
             while not self.getCurrentTrove() == troveInfo:
@@ -593,17 +598,17 @@ class DisplayManager(monitor.StatusSubscriber):
             os.remove(path)
 
     def do_help(self):
-        print
-        print "<space>: Turn on/off tailing of log"
-        print "<left>/<right>: move to next/prev trove in list"
-        print "b: move to next building trove"
-        print "f: move to next failed trove"
-        print "g: go to a particular trove"
-        print "h: print help"
-        print "i: display info for this trove"
-        print "l: display log for this trove in less"
-        print "q: quit"
-        print "s: display status on all troves"
+        print()
+        print("<space>: Turn on/off tailing of log")
+        print("<left>/<right>: move to next/prev trove in list")
+        print("b: move to next building trove")
+        print("f: move to next failed trove")
+        print("g: go to a particular trove")
+        print("h: print help")
+        print("i: display info for this trove")
+        print("l: display log for this trove in less")
+        print("q: quit")
+        print("s: display status on all troves")
 
     def do_status(self):
         self.display.setWatchTroves(False)

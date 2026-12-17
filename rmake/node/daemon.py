@@ -1,4 +1,4 @@
-#!/usr/bin/python
+#!/usr/bin/python3
 #
 # Copyright (c) SAS Institute Inc.
 #
@@ -42,17 +42,17 @@ class ResetCommand(daemon.DaemonCommand):
     def runCommand(self, daemon, cfg, argSet, args):
         for dir in (cfg.getBuildLogDir(),):
             if os.path.exists(dir):
-                print "Deleting %s" % dir
+                print("Deleting %s" % dir)
                 shutil.rmtree(dir)
 
         for dir in (cfg.getCacheDir(),):
             if os.path.exists(dir):
-                print "Deleting subdirectories of %s" % dir
+                print("Deleting subdirectories of %s" % dir)
                 for subDir in os.listdir(dir):
                     shutil.rmtree(dir + '/' + subDir)
         rootManager = rootmanager.ChrootManager(cfg)
         chroots = rootManager.listChroots()
-        print "Deleting %s chroots" % len(chroots)
+        print("Deleting %s chroots" % len(chroots))
         for chroot in chroots:
             rootManager.deleteChroot(chroot)
 
@@ -82,10 +82,10 @@ class CleanCacheCommand(daemon.DaemonCommand):
             return 0
         for fingerprint in cache.findOld(hours):
             if argSet.get('test'):
-                print 'Would remove cached chroot:', fingerprint.encode('hex')
+                print('Would remove cached chroot:', fingerprint.hex())
                 continue
             elif cfg.verbose:
-                print 'Removing cached chroot:', fingerprint.encode('hex')
+                print('Removing cached chroot:', fingerprint.hex())
             cache.remove(fingerprint)
 
 

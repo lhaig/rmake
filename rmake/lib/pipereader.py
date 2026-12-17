@@ -70,7 +70,7 @@ class PipeReader(object):
                 if self.length:
                     return
             self.length = None
-            text = ''.join(self.buf)
+            text = b''.join(self.buf)
             self.buf = []
             return text
         sizeChars = os.read(self.fd, self.sizeNeeded)
@@ -87,7 +87,7 @@ class PipeReader(object):
             self.sizeNeeded -= len(sizeChars)
             return
         else:
-            sizeChars = ''.join(self.sizeBuf)
+            sizeChars = b''.join(self.sizeBuf)
             self.sizeBuf = []
             self.sizeNeeded = self.sizeLength
             self.length = struct.unpack(LENGTH_STRUCT, sizeChars)[0]
@@ -99,7 +99,7 @@ class PipeReader(object):
         ready = None
         try:
             ready = select.select([self], [], [], sleep)[0]
-        except select.error, e:
+        except select.error as e:
             pass
         if ready:
             return self.handle_read()
@@ -136,7 +136,7 @@ class PipeWriter(object):
     def send(self, text):
         length = len(text)
         length = struct.pack(LENGTH_STRUCT, length)
-        self.buf.extend((length + text))
+        self.buf.append(length + text)
 
     def handle_write(self):
         if self.buf:
@@ -153,7 +153,7 @@ class PipeWriter(object):
         if self.buf:
             try:
                 ready = select.select([], [self], [], sleep)[1]
-            except select.error, err:
+            except select.error as err:
                 ready = False
             if ready:
                 self.handle_write()

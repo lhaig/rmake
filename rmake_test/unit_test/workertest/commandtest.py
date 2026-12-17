@@ -40,7 +40,7 @@ class CommandTest(rmakehelp.RmakeHelper):
         troves = [trv1, trv2]
         tups = [x.getNameVersionFlavor(True) for x in troves]
         results = [result1, result2]
-        resultSet = dict(zip(tups, results))
+        resultSet = dict(list(zip(tups, results)))
 
         def getSourceTrovesFromJob(job_, troves_, repos, reposName):
             self.assertEqual(job_, job)

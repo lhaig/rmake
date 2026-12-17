@@ -14,10 +14,16 @@
 # limitations under the License.
 #
 
-import cPickle
+import pickle
 import os
 from conary.lib import digestlib
 from conary.lib import util
+
+
+def _toBytes(value):
+    if isinstance(value, str):
+        return value.encode('utf-8')
+    return value
 
 
 class ChrootManifest(object):
@@ -39,20 +45,20 @@ class ChrootManifest(object):
         else:
             path = root_or_path + cls.AR_SUFFIX
         try:
-            return cPickle.load(open(path))
+            return pickle.load(open(path, 'rb'))
         except:
             return None
 
     def write(self, root):
         with util.AtomicFile(os.path.join(root, self.FILENAME)) as fobj:
-            cPickle.dump(self, fobj)
+            pickle.dump(self, fobj)
 
     @classmethod
     def store(cls, root, archive):
         """
         Copy a manifest from inside a chroot to adjacent to a file archive
         """
-        f_in = open(os.path.join(root, cls.FILENAME))
+        f_in = open(os.path.join(root, cls.FILENAME), 'rb')
         with util.AtomicFile(archive + cls.AR_SUFFIX) as f_out:
             util.copyfileobj(f_in, f_out)
         f_in.close()
@@ -81,6 +87,7 @@ class ChrootManifest(object):
                 self.bootstrapFingerprints,
                 self.crossFingerprints,
                 ]:
-            d.update(''.join(sorted(fplist)) + '\0\0')
-        d.update('\0'.join(x.freeze() for x in sorted(self.rpmRequirements)))
+            d.update(b''.join(_toBytes(x) for x in sorted(fplist)) + b'\0\0')
+        d.update(b'\0'.join(_toBytes(x.freeze())
+            for x in sorted(self.rpmRequirements)))
         return d.digest()

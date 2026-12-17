@@ -35,4 +35,4 @@ class TestCommand(command.rMakeCommand):
     help = 'Test Command'
 
     def runCommand(self, client, cfg, argSet, args):
-        print 'TEST!'
+        print('TEST!')

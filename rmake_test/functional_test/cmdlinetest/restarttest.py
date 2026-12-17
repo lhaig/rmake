@@ -177,12 +177,12 @@ class RestartCmdLineTest(rmakehelp.RmakeHelper):
                                troveSpecs=[('c', None, None)],
                                excludeSpecs=['d'])
 
-        self.assertEquals(nameVersion, [('a', '1'), ('b', '1'), ('c', '2'),
+        self.assertEqual(nameVersion, [('a', '1'), ('b', '1'), ('c', '2'),
                                         ('info-a', '2'), ('info-b', '1'),
                                         ('info-bob', '2')])
         nameVersion = _rebuild(updateSpecs=['-*'], excludeSpecs=['d'],
                                troveSpecs=[('c', None, None)])
-        self.assertEquals(nameVersion, [('a', '1'), ('b', '1'), ('c', '2'),
+        self.assertEqual(nameVersion, [('a', '1'), ('b', '1'), ('c', '2'),
                                         ('info-a', '1'), ('info-b', '1'),
                                         ('info-bob', '1')])
 

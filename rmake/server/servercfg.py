@@ -26,9 +26,9 @@ import pwd
 import socket
 import sys
 import subprocess
-import urllib
-import urllib2
-from StringIO import StringIO
+import urllib.request, urllib.parse, urllib.error
+import urllib.request, urllib.error, urllib.parse
+from io import StringIO
 
 from conary import dbstore
 from conary.lib import log, cfg, util
@@ -153,7 +153,7 @@ class rMakeBuilderConfiguration(daemon.DaemonConfig):
         if not (requiredOwner or requiredMode):
             return
         statInfo = os.stat(path)
-        if requiredMode and statInfo.st_mode & 0777 != requiredMode:
+        if requiredMode and statInfo.st_mode & 0o777 != requiredMode:
             raise errors.RmakeError('%s (%s) must have mode %o' % (path, name, requiredMode))
         if requiredOwner:
             ownerName = pwd.getpwuid(statInfo.st_uid).pw_name
@@ -177,14 +177,14 @@ class rMakeBuilderConfiguration(daemon.DaemonConfig):
             self._checkDir('buildDir', self.buildDir)
             self._checkDir('chroot dir (subdirectory of buildDir)',
                             self.getChrootDir(),
-                            rmakeUser, 0700)
+                            rmakeUser, 0o700)
             self._checkDir('chroot archive dir (subdirectory of buildDir)',
                             self.getChrootArchiveDir(),
-                            rmakeUser, 0700)
+                            rmakeUser, 0o700)
             chrootCacheDir = self._getChrootCacheDir()
             if chrootCacheDir:
                 self._checkDir('chroot cache dir (subdirectory of buildDir)',
-                               chrootCacheDir, rmakeUser, 0700)
+                               chrootCacheDir, rmakeUser, 0o700)
 
 class rMakeConfiguration(rMakeBuilderConfiguration):
     logDir            = (CfgPath, '/var/log/rmake')
@@ -346,9 +346,9 @@ class rMakeConfiguration(rMakeBuilderConfiguration):
         return self.translateUrl(self.reposUrl)
 
     def translateUrl(self, url):
-        type, host = urllib.splittype(url)
-        host, rest = urllib.splithost(host)
-        host, port = urllib.splitport(host)
+        type, host = urllib.parse.splittype(url)
+        host, rest = urllib.parse.splithost(host)
+        host, port = urllib.parse.splitport(host)
         if host in ('LOCAL', 'localhost', ''):
             host = self.hostName
             if port:
@@ -358,8 +358,8 @@ class rMakeConfiguration(rMakeBuilderConfiguration):
             return url
 
     def getUrlInfo(self, url):
-        host = urllib.splithost(urllib.splittype(url)[1])[0]
-        host, port = urllib.splitport(host)
+        host = urllib.parse.splithost(urllib.parse.splittype(url)[1])[0]
+        host, port = urllib.parse.splitport(host)
         if port:
             port = int(port)
         return host, port
@@ -435,14 +435,14 @@ class rMakeConfiguration(rMakeBuilderConfiguration):
         if self.rbuilderUrl:
             try:
                 try:
-                    urllib2.urlopen(self.rbuilderUrl).read(1024)
-                except urllib2.HTTPError, err:
+                    urllib.request.urlopen(self.rbuilderUrl).read(1024)
+                except urllib.error.HTTPError as err:
                     if 200 <= err.code < 400:
                         # Something benign like a redirect
                         pass
                     else:
                         raise
-            except Exception, err:
+            except Exception as err:
                 raise errors.RmakeError('Could not access rbuilder at %s.  '
                         'Please ensure you have a line "rbuilderUrl '
                         'https://<yourRbuilder>" set correctly in your serverrc '
@@ -452,11 +452,11 @@ class rMakeConfiguration(rMakeBuilderConfiguration):
                 "Incoming HTTP requests will not be authenticated.")
 
     def reposRequiresSsl(self):
-        return urllib.splittype(self.reposUrl)[0] == 'https'
+        return urllib.parse.splittype(self.reposUrl)[0] == 'https'
 
     def proxyRequiresSsl(self):
         return (self.proxyUrl
-                and urllib.splittype(self.proxyUrl)[0] == 'https')
+                and urllib.parse.splittype(self.proxyUrl)[0] == 'https')
 
     def requiresSsl(self):
         """
@@ -482,7 +482,7 @@ class rMakeConfiguration(rMakeBuilderConfiguration):
             return 1
         try:
             util.mkdirChain(os.path.dirname(self.sslCertPath))
-        except OSError, err:
+        except OSError as err:
             log.error("Could not access sslCert dir %s: %s" % os.path.dirname(self.sslCertPath), err)
 
         if self.caCertPath:
@@ -532,7 +532,7 @@ class rMakeConfiguration(rMakeBuilderConfiguration):
         """Copy updateable options from a newly reloaded config"""
         newCfg.sanityCheck()
         newCfg.sanityCheckForStart()
-        for option in self.keys():
+        for option in list(self.keys()):
             if self[option] == newCfg[option]:
                 continue
             if option not in self._reloadable:

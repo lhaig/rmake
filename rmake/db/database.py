@@ -40,12 +40,12 @@ class DBInterface(object):
     def _getOne(self, cu, key):
         try:
             cu = iter(cu)
-            res = cu.next()
+            res = next(cu)
             assert(not(list(cu))) # make sure that we really only
                                  # got one entry
             return res
         except:
-            raise KeyError, key
+            raise KeyError(key)
 
 
     def cursor(self):
@@ -150,7 +150,7 @@ class Database(DBInterface):
         try:
             return self.jobStore.getJobs(jobIds, withTroves=withTroves,
                                          withConfigs=withConfigs)
-        except KeyError, err:
+        except KeyError as err:
             raise errors.JobNotFound(err.args[0])
 
     def getTrove(self, jobId, name, version, flavor, context=''):
@@ -162,13 +162,13 @@ class Database(DBInterface):
     def getTroves(self, troveList):
         try:
             return self.jobStore.getTroves(troveList)
-        except KeyError, err:
+        except KeyError as err:
             raise errors.TroveNotFound(*err.args[0])
 
     def getConfig(self, jobId, context=''):
         try:
             return self.jobStore.getConfig(jobId, context)
-        except KeyError, err:
+        except KeyError as err:
             raise errors.JobNotFound(err.args[0])
 
     def convertToJobId(self, jobIdOrUUId):
@@ -183,9 +183,9 @@ class Database(DBInterface):
         uuids = [ x for x in items if isinstance(x, str) and len(x) == 32]
 
         try:
-            d = dict(itertools.izip(uuids,
+            d = dict(zip(uuids,
                                     self.jobStore.getJobIdsFromUUIDs(uuids)))
-        except KeyError, err:
+        except KeyError as err:
             raise errors.JobNotFound(err.args[0])
 
         jobIds = []
@@ -322,7 +322,7 @@ class Database(DBInterface):
         try:
             f = self.openTroveBuildLog(trove)
         except KeyError:
-            return not trove.isFinished(), '', 0
+            return not trove.isFinished(), b'', 0
         if mark < 0:
             f.seek(0, 2)
             end = f.tell()
@@ -347,7 +347,7 @@ class Database(DBInterface):
     def chrootIsActive(self, nodeName, path):
         try:
             return self.nodeStore.chrootIsActive(nodeName, path)
-        except KeyError, err:
+        except KeyError as err:
             raise errors.RmakeError('Chroot %s does not exist!' % err.args[1])
 
     def moveChroot(self, nodeName, path, newPath):

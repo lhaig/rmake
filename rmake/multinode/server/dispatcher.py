@@ -175,10 +175,11 @@ class DispatcherServer(server.Server):
         """
         pass
 
-    def eventsOccurred(self, sessionId, jobId, (apiVer, eventList)):
+    def eventsOccurred(self, sessionId, jobId, apiVerAndEvents):
         """
             Entry point from messagebus client that new events were sent.
         """
+        (apiVer, eventList) = apiVerAndEvents
         pass
 
     def _serveLoopHook(self):
@@ -372,7 +373,7 @@ class NodeList(object):
         return None
 
     def getNodeByName(self, name):
-        return [ x for x in self._nodes.values() if x.name == name ][0]
+        return [ x for x in list(self._nodes.values()) if x.name == name ][0]
 
     def getNamesByIds(self, idList):
         return dict((x, self._nodes[x].name) for x in idList
@@ -394,11 +395,11 @@ class NodeList(object):
                                                ))
 
     def getNodes(self):
-        return self._nodes.values()
+        return list(self._nodes.values())
 
     def getOpenNodes(self, requiresChroot=False):
         candidates = []
-        for sessionId, node in self._nodes.items():
+        for sessionId, node in list(self._nodes.items()):
             if sessionId in self._suspended:
                 continue
             if self._usedSlots[sessionId] >= node.slots:
@@ -412,7 +413,7 @@ class NodeList(object):
 
     def getCommandAssignments(self):
         # returns commandId, sessionId pairs
-        return [ (x[0], x[1][0]) for x in self._commands.items() ]
+        return [ (x[0], x[1][0]) for x in list(self._commands.items()) ]
 
     def getNodeForFlavors(self, flavors, requiresChroot=False):
         nodes = []

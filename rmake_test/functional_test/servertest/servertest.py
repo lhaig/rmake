@@ -54,7 +54,7 @@ class ServerTest(rmakehelp.RmakeHelper):
         job = db.getJob(jobId)
         if job.isBuilding():
             raise testsuite.SkipTestException('Race condition in test')
-        self.assertEquals(job.getStateName(), 'Failed')
+        self.assertEqual(job.getStateName(), 'Failed')
         for buildTrove in job.iterTroves():
             assert(buildTrove.isFailed())
 
@@ -78,7 +78,7 @@ class ServerTest(rmakehelp.RmakeHelper):
         uuid = self.genUUID('foo')
         job = self.newJob(trv, uuid=uuid, owner='john_doe')
         owner = db.getJob(job.jobId).owner
-        self.failUnlessEqual(owner, 'john_doe')
+        self.assertEqual(owner, 'john_doe')
 
     def testGetJobSanitizes(self):
         self.openRmakeRepository()
@@ -102,7 +102,7 @@ class ServerTest(rmakehelp.RmakeHelper):
         client = self.startRmakeServer()
         trv, cs = self.Component('foo:source')
         job = self.newJob(trv)
-        trv = job.iterTroves().next()
+        trv = next(job.iterTroves())
         trv.creatingChroot('_local_', 'foo')
         db = self.openRmakeDatabase()
         assert([ x.path for x in db.listChroots()] == ['foo'])

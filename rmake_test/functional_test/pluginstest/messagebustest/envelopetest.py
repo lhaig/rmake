@@ -18,7 +18,7 @@
 from rmake_test import rmakehelp
 
 
-import StringIO
+import io
 import unittest
 
 testFrozenLead1 = '\xbe\xeb\xab\xba\x04\x00\x00\x00\00\00\00\00\00\x00\x00\x02\x00\x01\x05\x00\x04\x00\x01\xe2@\x06\x00\x04\x00\x12\xd6\x87'
@@ -44,62 +44,62 @@ class EnvelopeTest(rmakehelp.RmakeHelper):
 
         f = envelope.PLead()
         f.msgPayloadSize.set(self.msgPayloadSize)
-        self.failUnlessEqual(f.msgPayloadSize(), self.msgPayloadSize)
+        self.assertEqual(f.msgPayloadSize(), self.msgPayloadSize)
         f.msgHeaderSize.set(self.msgHeaderSize)
-        self.failUnlessEqual(f.msgHeaderSize(), self.msgHeaderSize)
+        self.assertEqual(f.msgHeaderSize(), self.msgHeaderSize)
 
         data = f.freeze()
-        self.failUnlessEqual(data, testFrozenLead1)
+        self.assertEqual(data, testFrozenLead1)
 
     def testHeaderFreeze(self):
         f = envelope.PHeader()
         f['content-type'] = "binary/xml"
         data = f.freeze()
 
-        self.failUnlessEqual(data, testFrozenHeader1)
+        self.assertEqual(data, testFrozenHeader1)
 
         ff = envelope.PHeader()
         ff.thawString(data)
-        self.failUnlessEqual(ff['content-type'], "binary/xml")
+        self.assertEqual(ff['content-type'], "binary/xml")
 
     def testLeadChunkedThaw(self):
-        s1 = StringIO.StringIO(testFrozenLead1[:10])
-        s2 = StringIO.StringIO(testFrozenLead1[10:])
+        s1 = io.StringIO(testFrozenLead1[:10])
+        s2 = io.StringIO(testFrozenLead1[10:])
 
         f = envelope.PLead()
-        self.failIf(f.thawFromStream(s1.read))
-        self.failUnless(f.thawFromStream(s2.read))
+        self.assertFalse(f.thawFromStream(s1.read))
+        self.assertTrue(f.thawFromStream(s2.read))
 
-        self.failUnlessEqual(f.msgHeaderSize(), self.msgHeaderSize)
-        self.failUnlessEqual(f.msgPayloadSize(), self.msgPayloadSize)
+        self.assertEqual(f.msgHeaderSize(), self.msgHeaderSize)
+        self.assertEqual(f.msgPayloadSize(), self.msgPayloadSize)
 
     def testLeadThawBad(self):
         f = envelope.PLead()
-        self.failUnlessRaises(envelope.BadMagicError, f.thawString, testFrozenLead2)
+        self.assertRaises(envelope.BadMagicError, f.thawString, testFrozenLead2)
 
     def testMessageThawLead(self):
         m = envelope.Envelope()
 
-        s1 = StringIO.StringIO(testFrozenLead1[:10])
-        s2 = StringIO.StringIO(testFrozenLead1[10:])
+        s1 = io.StringIO(testFrozenLead1[:10])
+        s2 = io.StringIO(testFrozenLead1[10:])
 
-        self.failIf(m.thawLead(s1.read))
-        self.failUnless(m.thawLead(s2.read))
+        self.assertFalse(m.thawLead(s1.read))
+        self.assertTrue(m.thawLead(s2.read))
 
     def testMessageThawHeader(self):
         m = envelope.Envelope()
 
         m.setHeaderSize(len(testFrozenHeader1))
 
-        s1 = StringIO.StringIO(testFrozenHeader1[:4])
-        s2 = StringIO.StringIO(testFrozenHeader1[4:])
+        s1 = io.StringIO(testFrozenHeader1[:4])
+        s2 = io.StringIO(testFrozenHeader1[4:])
 
-        self.failIf(m.thawHeader(s1.read))
-        self.failUnless(m.thawHeader(s2.read))
+        self.assertFalse(m.thawHeader(s1.read))
+        self.assertTrue(m.thawHeader(s2.read))
 
     def testMessageFreezeBasic(self):
         m = envelope.Envelope()
-        payloadStream = StringIO.StringIO(testPayload1)
+        payloadStream = io.StringIO(testPayload1)
 
         m.setPayloadStream(payloadStream)
         m.setPayloadSize(len(testPayload1))
@@ -107,15 +107,15 @@ class EnvelopeTest(rmakehelp.RmakeHelper):
         m.setContentType('application/octect-stream')
 
         data = m.freeze()
-        self.failUnlessEqual(data, testFrozenMessage1)
+        self.assertEqual(data, testFrozenMessage1)
 
     def testMessageThawBasic(self):
         m = envelope.Envelope()
-        s = StringIO.StringIO(testFrozenMessage1)
+        s = io.StringIO(testFrozenMessage1)
         xx = m.thawFromStream(s.read, blocking=True)
 
         ss = m.getPayloadStream()
-        self.failUnlessEqual(ss.read(), testPayload1)
+        self.assertEqual(ss.read(), testPayload1)
 
     def testMessageThawChunked(self):
         # Tests chunked reads from the stream
@@ -132,19 +132,19 @@ class EnvelopeTest(rmakehelp.RmakeHelper):
                 return self.stream.read(toread)
 
         m = envelope.Envelope()
-        s = StringIO.StringIO(testFrozenMessage1)
+        s = io.StringIO(testFrozenMessage1)
 
         cs = ChunkedReadStream(s)
         m.thawFromStream(cs.read, blocking=True)
 
-        self.failUnlessEqual(m.readPayload(), testPayload1)
+        self.assertEqual(m.readPayload(), testPayload1)
 
         # Same test, with chunked reads for thawing
         s.seek(0)
         while not m.thawFromStream(cs.read):
             pass
 
-        self.failUnlessEqual(m.readPayload(10), testPayload1[:10])
+        self.assertEqual(m.readPayload(10), testPayload1[:10])
 
         # Same test, testing hasComplete*
         s.seek(0)
@@ -155,13 +155,13 @@ class EnvelopeTest(rmakehelp.RmakeHelper):
         bytesRead = 0
         while bytesRead < leadSize - cs.chunkSize:
             m.thawFromStream(cs.read)
-            self.failIf(m.hasCompleteLead())
+            self.assertFalse(m.hasCompleteLead())
             bytesRead += cs.chunkSize
 
         m.thawFromStream(cs.read)
-        self.failUnless(m.hasCompleteLead())
+        self.assertTrue(m.hasCompleteLead())
 
-        self.failIf(m.hasCompleteHeader())
+        self.assertFalse(m.hasCompleteHeader())
 
         # Header size
         hs = m.getHeaderSize()
@@ -169,37 +169,37 @@ class EnvelopeTest(rmakehelp.RmakeHelper):
         bytesRead = 0
         while bytesRead < hs - cs.chunkSize:
             m.thawFromStream(cs.read)
-            self.failIf(m.hasCompleteHeader())
+            self.assertFalse(m.hasCompleteHeader())
             bytesRead += cs.chunkSize
 
         m.thawFromStream(cs.read)
-        self.failUnless(m.hasCompleteHeader())
+        self.assertTrue(m.hasCompleteHeader())
 
-        self.failIf(m.hasCompletePayload())
+        self.assertFalse(m.hasCompletePayload())
 
         # Same reason for not starting with 0 as above
         bytesRead = 0
         while bytesRead < len(testPayload1) - cs.chunkSize:
             m.thawFromStream(cs.read)
-            self.failIf(m.hasCompletePayload())
+            self.assertFalse(m.hasCompletePayload())
             bytesRead += cs.chunkSize
 
         m.thawFromStream(cs.read)
-        self.failUnless(m.hasCompletePayload())
+        self.assertTrue(m.hasCompletePayload())
 
 
     def testMessageContentType(self):
         m = envelope.Envelope()
         m.setContentType("text/foobared")
 
-        stream = StringIO.StringIO()
+        stream = io.StringIO()
         m.freezeToStream(stream.write)
 
         stream.seek(0)
 
         m.thawFromStream(stream.read)
 
-        self.failUnlessEqual(m.getContentType(), "text/foobared")
+        self.assertEqual(m.getContentType(), "text/foobared")
 
     def testMessageWrite(self):
         m = envelope.Envelope()
@@ -213,8 +213,8 @@ class EnvelopeTest(rmakehelp.RmakeHelper):
         m.write(line2)
 
         data = m.freeze()
-        self.failUnlessEqual(data, testFrozenMessage2)
-        self.failUnlessEqual(m.getContentType(), ct)
+        self.assertEqual(data, testFrozenMessage2)
+        self.assertEqual(m.getContentType(), ct)
 
     def testMessageSeekTell(self):
         m = envelope.Envelope()
@@ -225,29 +225,29 @@ class EnvelopeTest(rmakehelp.RmakeHelper):
         line2 = "Second line\n"
 
         m.write(line1)
-        self.failUnlessEqual(m.tell(), len(line1))
+        self.assertEqual(m.tell(), len(line1))
 
         m.write(line2)
-        self.failUnlessEqual(m.tell(), len(line1) + len(line2))
+        self.assertEqual(m.tell(), len(line1) + len(line2))
 
         m.seek(0)
-        self.failUnlessEqual(m.tell(), 0)
+        self.assertEqual(m.tell(), 0)
 
         m.seek(0, 2)
-        self.failUnlessEqual(m.tell(), len(line1) + len(line2))
+        self.assertEqual(m.tell(), len(line1) + len(line2))
 
         m.seek(0)
         m.write(line2)
-        self.failUnlessEqual(m.tell(), len(line2))
+        self.assertEqual(m.tell(), len(line2))
 
         # Truncate up to 15 bytes
         m.truncate(15)
-        self.failUnlessEqual(m.tell(), 15)
+        self.assertEqual(m.tell(), 15)
 
         # Seek to 10
         m.seek(10)
         m.truncate()
-        self.failUnlessEqual(m.tell(), 10)
+        self.assertEqual(m.tell(), 10)
 
     def testSlowMessageRead(self):
         m = envelope.Envelope()
@@ -262,7 +262,7 @@ class EnvelopeTest(rmakehelp.RmakeHelper):
         # read in bytes one at a time.
         m = envelope.Envelope()
         for i in range(0, len(data)):
-            stream = StringIO.StringIO()
+            stream = io.StringIO()
             stream.write(data[i])
             stream.seek(0)
             complete = m.thawFromStream(stream.read)
@@ -283,7 +283,7 @@ class EnvelopeTest(rmakehelp.RmakeHelper):
         m.write(line2)
         data = m.freeze()
 
-        outStream = StringIO.StringIO()
+        outStream = io.StringIO()
         def writeone(data):
             outStream.write(data[0])
             return 1
@@ -312,8 +312,8 @@ class EnvelopeTest(rmakehelp.RmakeHelper):
         writer2 = m.getWriter()
         data = m.freeze()
 
-        outStream1 = StringIO.StringIO()
-        outStream2 = StringIO.StringIO()
+        outStream1 = io.StringIO()
+        outStream2 = io.StringIO()
         def writeone(data):
             outStream1.write(data[0])
             return 1

@@ -18,7 +18,7 @@
 from conary_test import recipes
 
 import os
-from SimpleXMLRPCServer import SimpleXMLRPCServer
+from xmlrpc.server import SimpleXMLRPCServer
 import signal
 import sys
 import time
@@ -60,7 +60,7 @@ class RMakeTest(rmakehelp.RmakeHelper):
                 troveSpec = '%s=%s[%s]' % trv.getNameVersionFlavor()
                 jobId = self.discardOutput(helper.buildTroves, [troveSpec])
                 buildCfg = rmakeClient.getJobConfig(jobId)
-                self.assertEquals(buildCfg.buildTroveSpecs, 
+                self.assertEqual(buildCfg.buildTroveSpecs, 
                                   [cmdline.parseTroveSpec(troveSpec)])
                 for i in range(0, 1000):
                     job = rmakeClient.getJob(jobId)
@@ -123,7 +123,7 @@ class RMakeTest(rmakehelp.RmakeHelper):
         passed, txt = self.commitJob(helper, str(jobId))
         assert(passed)
         flavor = self.getArchFlavor()
-        self.assertEquals(txt, """
+        self.assertEqual(txt, """
 Committed job 1:
     simple:source=/localhost@rpl:linux//localhost1@local:linux/1-0.1[%s] ->
        simple=/localhost@rpl:linux/1-1-1[]
@@ -166,7 +166,7 @@ buildFlavor !ssl
                 troveSpec2 = '%s=%s[%s]{nossl}' % trv.getNameVersionFlavor()
                 jobId = helper.buildTroves([troveSpec, troveSpec2])
                 buildCfg = rmakeClient.getJobConfig(jobId)
-                self.assertEquals(buildCfg.buildTroveSpecs, [cmdline.parseTroveSpec(troveSpec)])
+                self.assertEqual(buildCfg.buildTroveSpecs, [cmdline.parseTroveSpec(troveSpec)])
                 helper.waitForJob(jobId)
                 job = helper.getJob(jobId)
                 # make sure a trove can actually be found
@@ -175,7 +175,7 @@ buildFlavor !ssl
                 trvs = job.findTrovesWithContext(None, 
                                         [('testcase:source', None, None, None)])
                 assert(len(trvs) == 1)
-                self.assertEquals(len(trvs.values()[0]), 2)
+                self.assertEqual(len(list(trvs.values())[0]), 2)
             finally:
                 os.kill(pid, signal.SIGTERM)
                 self.waitThenKill(pid)

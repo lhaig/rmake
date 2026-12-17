@@ -65,7 +65,7 @@ class Server(object):
                     self._shutDownAndExit()
                 self._try('loop hook', self._serveLoopHook)
                 self._try('request handling', self.handleRequestIfReady)
-        except SystemExit, err:
+        except SystemExit as err:
             try:
                 coveragehook.save()
             except:
@@ -92,7 +92,7 @@ class Server(object):
                 coveragehook.save()
                 startedShutdown = True
                 self._shutDownAndExit()
-        except SystemExit, err:
+        except SystemExit as err:
             self._serving = False
             try:
                 coveragehook.save()
@@ -118,9 +118,9 @@ class Server(object):
     def _try(self, name, fn, *args, **kw):
         try:
             return fn(*args, **kw)
-        except errors.uncatchableExceptions, err:
+        except errors.uncatchableExceptions as err:
             raise
-        except Exception, err:
+        except Exception as err:
             self.error('Error in %s: %s\n%s', name, err,
                       traceback.format_exc())
             raise
@@ -147,13 +147,13 @@ class Server(object):
         try:
             self._try('halt', self._shutDown)
             self._exit(0)
-        except SystemExit, err:
+        except SystemExit as err:
             self._exit(err.args[0])
         except:
             self._exit(1)
 
     def _killAllPids(self):
-        for pid, name in self._pids.items():
+        for pid, name in list(self._pids.items()):
             self._killPid(pid, name)
 
     def _resetSignalHandlers(self):
@@ -193,7 +193,7 @@ class Server(object):
             try:
                 pid, status = os.waitpid(-1,
                         os.WNOHANG | os.WUNTRACED | os.WCONTINUED)
-            except OSError, err:
+            except OSError as err:
                 if err.errno != errno.ECHILD:
                     raise
                 else:
@@ -245,7 +245,7 @@ class Server(object):
                 os.kill(-os.getpgid(pid), sig)
             else:
                 os.kill(pid, sig)
-        except OSError, err:
+        except OSError as err:
             if err.errno in (errno.ESRCH,):
                 # the process is already dead!
                 return
@@ -254,7 +254,7 @@ class Server(object):
         while timeSlept < timeout:
             try:
                 found, status = os.waitpid(pid, os.WNOHANG)
-            except OSError, err:
+            except OSError as err:
                 if err.errno == errno.ECHILD:
                     # it's not our child process, so we can't 
                     # wait for it

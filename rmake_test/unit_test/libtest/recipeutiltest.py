@@ -35,6 +35,6 @@ class RecipeUtilTest(rmakehelp.RmakeHelper):
 
         rc = recipeutil.getSourceTrovesFromJob(job, [trv1], repos,
             self.rmakeCfg.reposName)
-        self.failUnlessEqual(rc, {trv1Tup: 'result'})
+        self.assertEqual(rc, {trv1Tup: 'result'})
         args, kw = recipeutil.loadSourceTroves._mock.popCall()
         assert(args[3] == [trv1])

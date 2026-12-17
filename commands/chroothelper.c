@@ -58,6 +58,8 @@
 #endif
 
 #ifdef __linux__
+/* glibc 2.28+ no longer declares makedev() in <sys/types.h>. */
+#include <sys/sysmacros.h>
 #include <linux/sched.h>
 #include <linux/types.h>
 #include <sys/capability.h>

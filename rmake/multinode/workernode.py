@@ -71,7 +71,7 @@ class rMakeWorkerNodeServer(worker.Worker):
                                            messageBusInfo=messageBusInfo)
             self.lastStatusSent = 0
             self.statusPeriod = 60
-        except Exception, err:
+        except Exception as err:
             self.error('Error initializing Node Server:\n  %s\n%s', err,
                                    traceback.format_exc())
             raise
@@ -142,7 +142,7 @@ class rMakeWorkerNodeServer(worker.Worker):
         # instead.
         try:
             self.client.poll(timeout=sleep, maxIterations=1)
-        except socket.error, err:
+        except socket.error as err:
             self.error('Socket connection died: %s' % err.args[1])
             time.sleep(sleep)
         # passing 0 to tell it we've arleady slept if necessary.
@@ -204,9 +204,9 @@ class WorkerNodeClient(nodeclient.NodeClient):
             while not messageBus:
                 try:
                     messageBus = rmakeClient.getMessageBusInfo()
-                except errors.UncatchableExceptionClasses, e:
+                except errors.UncatchableExceptionClasses as e:
                     raise
-                except Exception, e:
+                except Exception as e:
                     server.error('Could not contact rmake server at %r - waiting 5 seconds and retrying.', cfg.rmakeUrl)
                 if not messageBus:
                     time.sleep(5)

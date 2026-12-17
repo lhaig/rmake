@@ -83,7 +83,7 @@ class SessionProxy(apirpc.ApiProxy):
             try:
                 while True:
                     self._client.poll()
-            except ResultsReceived, results:
+            except ResultsReceived as results:
                 msg = results.get()
         return (not msg.isError(), msg.getReturnValue())
 

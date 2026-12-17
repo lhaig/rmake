@@ -106,8 +106,8 @@ class DispatcherTest(rmakehelp.RmakeHelper):
     def _check(self, sessionClient, messageType, **headerValues):
         m = sessionClient.messageProcessor.sendMessage._mock.popCall()[0][0]
         assert(isinstance(m, messageType))
-        for key, value in headerValues.items():
-            self.assertEquals(getattr(m.headers,key), value)
+        for key, value in list(headerValues.items()):
+            self.assertEqual(getattr(m.headers,key), value)
 
     def _setupMockDispatcher(self):
         db = mock.MockObject()
@@ -237,7 +237,7 @@ class DispatcherTest(rmakehelp.RmakeHelper):
             s.send('blah blah')
             s.close()
             os.waitpid(pid, 0)
-            self.assertEquals(open(logPath).read(),
+            self.assertEqual(open(logPath).read(),
                               'blah blah blah\nblah blah')
             os.remove(logPath)
         else:
@@ -325,11 +325,11 @@ class DispatcherTest(rmakehelp.RmakeHelper):
         node =  self.makeRegisterNodeMessage(loadThreshold=1,
                                              loadavg=0.5).getNode()
         server.nodeRegistered('session1', node)
-        self.assertEquals(server.listAssignedCommands(),
+        self.assertEqual(server.listAssignedCommands(),
                           [ ('CMD-1', 'session1') ])
         nodeInfo = self.makeMachineInfo(loadavg=1)
         server.nodeUpdated('session1', nodeInfo, ['CMD-1'])
-        self.assertEquals(server.listAssignedCommands(),
+        self.assertEqual(server.listAssignedCommands(),
                           [ ('CMD-1', 'session1') ])
         server._logger.setQuietMode()
         server.nodeUpdated('session1', nodeInfo, [])
@@ -350,12 +350,12 @@ class DispatcherTest(rmakehelp.RmakeHelper):
         cmd3 = self.makeCommandMessage(3, 2, self.getNVF('foo1:source'))
         cmd4 = self.makeCommandMessage(4, 2, self.getNVF('bar2:source'))
         server.requestCommandAssignment(cmd1, cmd2, cmd3, cmd4)
-        self.assertEquals(sorted(server.listAssignedCommands()),
+        self.assertEqual(sorted(server.listAssignedCommands()),
                           [ ('CMD-1', 'session1'), ('CMD-2', 'session1'),
                              ('CMD-3', 'session1')])
         server.commandCompleted(cmd1.getCommandId())
-        self.assertEquals(sorted(server.listAssignedCommands()),
+        self.assertEqual(sorted(server.listAssignedCommands()),
                           [ ('CMD-2', 'session1'), ('CMD-3', 'session1')])
         server.commandCompleted(cmd3.getCommandId())
-        self.assertEquals(sorted(server.listAssignedCommands()),
+        self.assertEqual(sorted(server.listAssignedCommands()),
                           [ ('CMD-2', 'session1'), ('CMD-4', 'session1')])

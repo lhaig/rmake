@@ -22,8 +22,11 @@
 
 #include <Python.h>
 
-#include <dlfcn.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <sys/prctl.h>
 
 #include "pycompat.h"
 
@@ -33,87 +36,103 @@ static size_t ps_buffer_size;
 
 extern char **environ;
 
+/* Read the kernel's idea of where the process arguments and environment live
+ * from /proc/self/stat (fields 48-51: arg_start, arg_end, env_start, env_end).
+ *
+ * Py_GetArgcArgv() cannot be used on Python 3: it returns wchar_t copies, not
+ * the memory the kernel reads /proc/<pid>/cmdline from.
+ */
+static int
+read_arg_area(unsigned long *vals) {
+    char buf[4096], *p;
+    FILE *f;
+    size_t n;
+    int field, i;
+
+    if ((f = fopen("/proc/self/stat", "r")) == NULL) {
+        return -1;
+    }
+    n = fread(buf, 1, sizeof(buf) - 1, f);
+    fclose(f);
+    buf[n] = 0;
+
+    /* comm (field 2) may contain spaces and parentheses; skip past the last
+     * closing parenthesis. Field 3 (state) follows. */
+    if ((p = strrchr(buf, ')')) == NULL) {
+        return -1;
+    }
+    p++;
+    field = 2;
+    i = 0;
+    while (*p && i < 4) {
+        while (*p == ' ') {
+            p++;
+        }
+        if (!*p) {
+            break;
+        }
+        field++;
+        if (field >= 48) {
+            char *end;
+            vals[i++] = strtoul(p, &end, 10);
+            p = end;
+        } else {
+            while (*p && *p != ' ') {
+                p++;
+            }
+        }
+    }
+    return i == 4 ? 0 : -1;
+}
+
+
 int
 setproctitle_init() {
-    int argc, i;
-    char **argv;
-    char *end_of_area = NULL;
+    unsigned long area[4];
     char **new_environ;
-    void *dlmain;
-    void (*Py_GetArgcArgv)(int *argc, char ***argv);
+    char *arg_start, *end_of_area;
+    int i;
 
     if (ps_buffer) {
         /* Already done. */
         return 0;
     }
 
-    /* Py_GetArgcArgv will not be available if running in anything other than
-     * the main python binary, e.g. mod_python, so we have to use dlopen() to
-     * avoid making a hard dependency.
-     */
-    if ((dlmain = dlopen(NULL, RTLD_NOW)) == NULL) {
+    if (read_arg_area(area) || area[0] == 0 || area[1] <= area[0]) {
         PyErr_SetString(PyExc_RuntimeError,
-                "setproctitle_init failed: could not dlopen() self");
-        return -1;
-    }
-    if ((Py_GetArgcArgv = dlsym(dlmain, "Py_GetArgcArgv")) == NULL) {
-        PyErr_SetString(PyExc_RuntimeError,
-                "setproctitle_init failed: Py_GetArgcArgv not available");
-        dlclose(dlmain);
-        return -1;
-    }
-    Py_GetArgcArgv(&argc, &argv);
-    dlclose(dlmain);
-    if (!argv) {
-        PyErr_SetString(PyExc_RuntimeError,
-                "setproctitle_init failed: argv not available");
+                "setproctitle_init failed: argument area not available");
         return -1;
     }
 
-    /* The idea here is to find the biggest chunk of contiguous memory
-     * starting at argv[0] and extending through the rest of the arguments
-     * and all of the environment, which will usually be adjacent. Then
-     * we allocate a new place for environ to live and overwrite argv[0]
-     * with anything we want, as long as it doesn't go past the end of the
-     * old environ.
-     */
+    arg_start = (char *)(uintptr_t)area[0];
+    end_of_area = (char *)(uintptr_t)area[1];
 
-    /* check for contiguous argv strings */
-    for (i = 0; i < argc; i++) {
-        if (i == 0 || end_of_area + 1 == argv[i]) {
-            end_of_area = argv[i] + strlen(argv[i]);
+    /* The environment normally follows the arguments directly. If so, the
+     * title may use that space too, but the environment must be moved out
+     * of the way first. */
+    if (area[2] == area[1] && area[3] > area[2] && environ != NULL
+            && (unsigned long)(uintptr_t)environ[0] == area[2]) {
+        for (i = 0; environ[i] != NULL; i++)
+            ;
+        new_environ = malloc((i + 1) * sizeof(char *));
+        if (new_environ == NULL) {
+            PyErr_NoMemory();
+            return -1;
         }
-    }
-
-    if (end_of_area == NULL) {
-        PyErr_SetString(PyExc_RuntimeError,
-                "setproctitle_init failed (empty environment?)");
-        return -1;
-    }
-
-    /* check for contiguous environ strings following argv */
-    for (i = 0; environ[i] != NULL; i++) {
-        if (end_of_area + 1 == environ[i]) {
-            end_of_area = environ[i] + strlen(environ[i]);
+        for (i = 0; environ[i] != NULL; i++) {
+            new_environ[i] = strdup(environ[i]);
+            if (new_environ[i] == NULL) {
+                PyErr_NoMemory();
+                return -1;
+            }
         }
+        new_environ[i] = NULL;
+        environ = new_environ;
+        end_of_area = (char *)(uintptr_t)area[3];
     }
 
-    /* move the environment out of the way */
-    new_environ = malloc((i + 1) * sizeof(char *));
-    for (i = 0; environ[i] != NULL; i++) {
-        new_environ[i] = strdup(environ[i]);
-    }
-    new_environ[i] = NULL;
-    environ = new_environ;
-
-    ps_buffer = argv[0];
-    ps_buffer_size = end_of_area - argv[0];
-
-    /* make extra argv slots point at end_of_area (a NUL) */
-    for (i = 1; i < argc; i++) {
-        argv[i] = end_of_area;
-    }
-
+    ps_buffer = arg_start;
+    ps_buffer_size = end_of_area - arg_start;
     return 0;
 }
 
@@ -134,9 +153,12 @@ osutil_setproctitle(PyObject *self, PyObject *args) {
         return NULL;
     }
 
-    ps_buffer[ps_buffer_size - 1] = 0;
-    /* note that strncpy pads unused space with null bytes */
+    /* strncpy pads unused space with null bytes */
     strncpy(ps_buffer, title, ps_buffer_size - 1);
+    ps_buffer[ps_buffer_size - 1] = 0;
+
+    /* also change the short name (comm); the kernel truncates it */
+    prctl(PR_SET_NAME, (unsigned long)title, 0, 0, 0);
 
     Py_RETURN_NONE;
 }

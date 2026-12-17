@@ -23,6 +23,8 @@
     NOTE: to make a new failure reason available it must be added to the 
     list at the bottom of this page.
 """
+import json
+
 from conary.conaryclient import cmdline
 from conary import versions
 from conary.deps.deps import ThawFlavor
@@ -71,7 +73,9 @@ class FailureReason(object):
         return str(self.data)
 
     def __freeze__(self):
-        return (self.tag, self._freezeData())
+        # JSON keeps the frozen data printable ASCII: NUL and other control
+        # characters are not representable in XML-RPC.
+        return (self.tag, json.dumps(self._freezeData()))
 
     def _freezeData(self):
         return self.data
@@ -103,11 +107,11 @@ class FailureWithException(FailureReason):
         return self.data[1]
 
     def _freezeData(self):
-        return '\0'.join(self.data)
+        return list(self.data)
 
     @classmethod
     def _thawData(class_, data):
-        return data.split('\0')
+        return list(data)
 
     def __str__(self):
         return 'Error: %s' % self.data[0]
@@ -185,11 +189,11 @@ class MissingBuildreqs(FailureReason):
         return 'Could not satisfy build requirements: %s' % data
 
     def _freezeData(self):
-        return '\000'.join("%s=%s[%s]" % x for x in self.data)
+        return ["%s=%s[%s]" % x for x in self.data]
 
     @classmethod
     def _thawData(class_, data):
-        return [cmdline.parseTroveSpec(x) for x in data.split('\000')]
+        return [cmdline.parseTroveSpec(x) for x in data]
 
 class MissingDependencies(FailureReason):
     tag = FAILURE_REASON_DEP
@@ -205,13 +209,13 @@ class MissingDependencies(FailureReason):
         return 'Could not satisfy dependencies:\n%s' % '\n'.join(s)
 
     def _freezeData(self):
-        return '\000'.join('%s=%s[%s]\001%s' % (x[0] + (x[1].freeze(),)) for x in self.data)
+        return ['%s=%s[%s]' % x[0] + '\001' + x[1].freeze()
+                for x in self.data]
 
     @classmethod
     def _thawData(class_, data):
         parsedData = []
-        lines = data.split('\000')
-        for line in lines:
+        for line in data:
             troveSpec, flavor = line.split('\001')
             troveSpec = cmdline.parseTroveSpec(troveSpec)
             troveTup = troveSpec[0], versions.VersionFromString(troveSpec[1]), troveSpec[2]
@@ -252,7 +256,7 @@ def thawFailureMethod(frz):
         return None
     tag = int(frz[0])
     class_ = classByTag[tag]
-    return class_(class_._thawData(frz[1]))
+    return class_(class_._thawData(json.loads(frz[1])))
 
 apiutils.registerMethods('FailureReason',
                          freezeFailureMethod, thawFailureMethod)

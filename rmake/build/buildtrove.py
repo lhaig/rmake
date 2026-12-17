@@ -15,6 +15,7 @@
 #
 
 
+import functools
 import sys
 import time
 
@@ -68,9 +69,9 @@ sys.modules[__name__].__dict__.update(recipeTypes)
 sys.modules[__name__].__dict__.update(buildTypes)
 
 stateNames = dict([(x[1], x[0].rsplit('_', 1)[-1].capitalize()) \
-                   for x in troveStates.iteritems()])
+                   for x in troveStates.items()])
 recipeTypeNames = dict([(x[1], x[0].rsplit('_', 1)[-1].capitalize()) \
-                       for x in recipeTypes.iteritems()])
+                       for x in recipeTypes.items()])
 
 
 stateNames.update({
@@ -110,11 +111,11 @@ class _BuildTroveRegister(type):
         _troveClassesByType[class_.troveType] = class_
         apiutils.register_freezable_classmap('BuildTrove', class_)
 
-class _AbstractBuildTrove(object):
+@functools.total_ordering
+class _AbstractBuildTrove(object, metaclass=_BuildTroveRegister):
     """
         Base class for the trove object.
     """
-    __metaclass__ = _BuildTroveRegister
 
     troveType = 'build'
     settingsClass = trovesettings.TroveSettings
@@ -389,7 +390,7 @@ class _AbstractBuildTrove(object):
         stack = [self.getLoadedSpecs()]
         while stack:
             specDict = stack.pop()
-            for troveSpec, (troveTup, subLoadDict) in specDict.iteritems():
+            for troveSpec, (troveTup, subLoadDict) in specDict.items():
                 yield cmdline.parseTroveSpec(troveSpec), troveTup
                 stack.append(subLoadDict)
 
@@ -429,8 +430,8 @@ class _AbstractBuildTrove(object):
     def __eq__(self, other):
         return self.getNameVersionFlavor(True) == other.getNameVersionFlavor(True)
 
-    def __cmp__(self, other):
-        return cmp(self.getNameVersionFlavor(), other.getNameVersionFlavor())
+    def __lt__(self, other):
+        return self.getNameVersionFlavor() < other.getNameVersionFlavor()
 
 class _FreezableBuildTrove(_AbstractBuildTrove):
     """
@@ -463,7 +464,7 @@ class _FreezableBuildTrove(_AbstractBuildTrove):
 
     def __freeze__(self):
         d = {}
-        for attr, attrType in self.attrTypes.iteritems():
+        for attr, attrType in self.attrTypes.items():
             d[attr] = freeze(attrType, getattr(self, attr))
         d['packages'] = list(d['packages'])
         if self.jobId is None:
@@ -482,7 +483,7 @@ class _FreezableBuildTrove(_AbstractBuildTrove):
         if new.jobId == '':
             new.jobId = None
 
-        for attr, value in d.iteritems():
+        for attr, value in d.items():
             setattr(new, attr, thaw(types[attr], value))
         return new
 
@@ -771,7 +772,7 @@ class LoadSpecs(object):
         stack = [(loadSpecs, d)]
         while stack:
             loadDict, frozenDict = stack.pop()
-            for spec, (troveTup, subLoadDict) in loadDict.iteritems():
+            for spec, (troveTup, subLoadDict) in loadDict.items():
                 newFrzDict = {}
                 frozenDict[spec] = (freeze('troveTuple', troveTup), newFrzDict)
                 if subLoadDict:
@@ -784,7 +785,7 @@ class LoadSpecs(object):
         stack = [(d, frzLoaded)]
         while stack:
             loadDict, frozenDict = stack.pop()
-            for spec, (frzTroveTup, newFrzDict) in frozenDict.iteritems():
+            for spec, (frzTroveTup, newFrzDict) in frozenDict.items():
                 subLoadDict = {}
                 loadDict[spec] = (thaw('troveTuple', frzTroveTup), subLoadDict)
                 if newFrzDict:
@@ -833,14 +834,14 @@ class LoadTroveResult(object):
 
     def __freeze__(self):
         blob = {}
-        for attr, attrType in self.attrTypes.items():
+        for attr, attrType in list(self.attrTypes.items()):
             blob[attr] = freeze(attrType, getattr(self, attr))
         return blob
 
     @classmethod
     def __thaw__(cls, blob):
         new = cls()
-        for attr, value in blob.items():
+        for attr, value in list(blob.items()):
             setattr(new, attr, thaw(cls.attrTypes[attr], value))
         return new
 apiutils.register(LoadTroveResult)

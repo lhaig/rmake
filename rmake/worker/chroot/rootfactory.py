@@ -80,13 +80,13 @@ class ConaryBasedChroot(rootfactory.BasicChroot):
             self.sysroot = flavorutil.getSysRootPath(targetFlavor)
         self.rpmRoot = None
 
-        self.addDir('/tmp', mode=01777)
-        self.addDir('/var/tmp', mode=01777)
+        self.addDir('/tmp', mode=0o1777)
+        self.addDir('/var/tmp', mode=0o1777)
         self.addDir('/etc')
         self.addDir('/etc/rmake')
         self.addDir('/etc/conary')
 
-        self.addDir(self.cfg.tmpDir, mode=01777)
+        self.addDir(self.cfg.tmpDir, mode=0o1777)
         if self.crossJobList:
             self.addDir('%s/lib' % self.sysroot)
             self.addDir('%s/usr/lib' % self.sysroot)
@@ -100,7 +100,7 @@ class ConaryBasedChroot(rootfactory.BasicChroot):
 
         try:
             os.rename(oldRoot, newRoot)
-        except OSError, err:
+        except OSError as err:
             self.logger.warning('Could not rename old root %s to %s: %s' % (oldRoot, newRoot, err))
             return False
 
@@ -108,7 +108,7 @@ class ConaryBasedChroot(rootfactory.BasicChroot):
         client = conaryclient.ConaryClient(self.cfg)
         try:
             assert(client.db.db.schemaVersion)
-        except Exception, err:
+        except Exception as err:
             self.logger.warning('Could not access database in old root %s: %s.  Removing old root' % (oldRoot, err))
             os.rename(newRoot, oldRoot)
             return False
@@ -129,7 +129,7 @@ class ConaryBasedChroot(rootfactory.BasicChroot):
         """
         try:
             st = os.lstat(path)
-        except OSError, err:
+        except OSError as err:
             if err.args[0] == errno.ENOENT:
                 return
             raise
@@ -231,9 +231,9 @@ class ConaryBasedChroot(rootfactory.BasicChroot):
         # directories must be traversable and files readable (RMK-1006)
         for root, dirs, files in os.walk(self.cfg.root, topdown=True):
             for directory in dirs:
-                _addModeBits(os.sep.join((root, directory)), 05)
+                _addModeBits(os.sep.join((root, directory)), 0o5)
             for filename in files:
-                _addModeBits(os.sep.join((root, filename)), 04)
+                _addModeBits(os.sep.join((root, filename)), 0o4)
 
         if manifest:
             manifest.write(self.cfg.root)
@@ -281,7 +281,7 @@ class ConaryBasedChroot(rootfactory.BasicChroot):
 
         # Find troves that provide the necessary RPM dep.
         found = cli.db.getTrovesWithProvides(self.cfg.rpmRequirements)
-        tups = list(itertools.chain(*found.values()))
+        tups = list(itertools.chain(*list(found.values())))
         if not tups:
             raise errors.ServerError("Could not locate a RPM trove meeting "
                     "one of these requirements:\n  %s"
@@ -318,7 +318,7 @@ class ConaryBasedChroot(rootfactory.BasicChroot):
             assert sys.path[0] == self.rpmRoot
             del sys.path[0]
             self.rpmRoot = None
-        for name in sys.modules.keys():
+        for name in list(sys.modules.keys()):
             if name.split('.')[0] == 'rpm':
                 del sys.modules[name]
 
@@ -329,7 +329,7 @@ class ConaryBasedChroot(rootfactory.BasicChroot):
         util.mkdirChain(etc)
         for name in (etc + '/shadow', etc + '/gshadow'):
             open(name, 'a').close()
-            os.chmod(name, 0600)
+            os.chmod(name, 0o600)
 
     def _getManifest(self, client):
         job = (sorted(self.jobList) + sorted(self.crossJobList) +
@@ -361,7 +361,7 @@ class ConaryBasedChroot(rootfactory.BasicChroot):
             self.chrootCache.restore(self.chrootFingerprint, self.cfg.root)
             stop = time.time()
             self.logger.info("Restored chroot %s in %.03f seconds",
-                    self.chrootFingerprint.encode('hex'), stop - start)
+                    self.chrootFingerprint.hex(), stop - start)
             return manifest, True
         start = time.time()
         partial = self.chrootCache.findPartialMatch(manifest)
@@ -373,7 +373,7 @@ class ConaryBasedChroot(rootfactory.BasicChroot):
             self.chrootCache.restore(partial, self.cfg.root)
             stop = time.time()
             self.logger.info("Restored chroot %s in %.03f seconds (partial)",
-                    partial.encode('hex'), stop - start)
+                    partial.hex(), stop - start)
             # Continue with rest of install
         return manifest, False
 
@@ -447,7 +447,7 @@ class rMakeChroot(ConaryBasedChroot):
                 version = job[2][0].trailingRevision().getVersion()
                 try:
                     compat.ConaryVersion(version).checkRequiredVersion()
-                except errors.RmakeError, error:
+                except errors.RmakeError as error:
                     errorMsg = str(error) + (' - tried to install version %s in chroot' % version)
                     raise error.__class__(errorMsg)
 
@@ -478,7 +478,7 @@ class rMakeChroot(ConaryBasedChroot):
                                                           fileContents):
                 newPath = path[oldRootLen:]
                 self.copyFile(path, '/tmp/cscache/' + newPath,
-                              mode=0755)
+                              mode=0o755)
 
 
     def _copyInRmake(self):
@@ -509,7 +509,7 @@ class rMakeChroot(ConaryBasedChroot):
             else:
                 conaryrc = open('%s/etc/conaryrc.rmake' % self.cfg.root, 'w')
                 self.cfg.storeConaryCfg(conaryrc)
-        except Exception, msg:
+        except Exception as msg:
             self.logger.error("Error writing conaryrc: %s", msg)
         conaryrc.close()
 
@@ -524,11 +524,11 @@ class rMakeChroot(ConaryBasedChroot):
             constants.chrootUser: self.serverCfg.chrootUser,
         }
 
-        for name, root_name in nameMap.iteritems():
+        for name, root_name in nameMap.items():
             pwdata = pwd.getpwnam(name)
-            print >> passwd, ":".join(str(x) == name and root_name or str(x) for x in pwdata)
+            print(":".join(str(x) == name and root_name or str(x) for x in pwdata), file=passwd)
             grpdata = grp.getgrgid(pwdata.pw_gid)
-            print >> group, ":".join(str(x) == name and root_name or str(x) for x in grpdata)
+            print(":".join(str(x) == name and root_name or str(x) for x in grpdata), file=group)
 
     def canChroot(self):
         return (pwd.getpwnam(constants.rmakeUser).pw_uid == os.getuid())
@@ -538,10 +538,10 @@ class rMakeChroot(ConaryBasedChroot):
             parent, child = os.path.split(root)
             path = os.path.join(parent, '.%s.lock' % child)
             self.lockFile = open(path, 'w+')
-            os.fchmod(self.lockFile.fileno(), 0666)
+            os.fchmod(self.lockFile.fileno(), 0o666)
         try:
             fcntl.lockf(self.lockFile.fileno(), mode | fcntl.LOCK_NB)
-        except IOError, err:
+        except IOError as err:
             if err.errno != errno.EAGAIN:
                 raise
             return False
@@ -610,7 +610,7 @@ class rMakeChroot(ConaryBasedChroot):
             pass
         # attempt to remove just the /tmp dir
         p = subprocess.Popen(['/bin/rm', '-rf', root + '/tmp'], shell=False,
-                stderr=subprocess.PIPE)
+                stderr=subprocess.PIPE, universal_newlines=True)
         _, stderr = p.communicate()
         removeFailed = False
         if os.path.exists(root + '/tmp'):
@@ -618,7 +618,7 @@ class rMakeChroot(ConaryBasedChroot):
         else:
             # Remove the rest of the root
             p = subprocess.Popen(['/bin/rm', '-rf', root], shell=False,
-                    stderr=subprocess.PIPE)
+                    stderr=subprocess.PIPE, universal_newlines=True)
             _, stderr = p.communicate()
             if os.path.exists(root):
                 removeFailed = True
@@ -761,5 +761,5 @@ class ChrootCallback(callbacks.UpdateCallback):
             # we display our message here because here we have the size...
             # but we only want to display the message once per changeset
             self._message("Caching changeset %s of %s (%sKb)" % (
-                                            self.hunk + (need/1024 or 1,)))
+                                            self.hunk + (need//1024 or 1,)))
             self.showedHunk = True

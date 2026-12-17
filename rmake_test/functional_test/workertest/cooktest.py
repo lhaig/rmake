@@ -264,13 +264,13 @@ class CookTest(rmakehelp.RmakeHelper):
                                                     builtTroves=builtTroves)
         result = self._wait(buildInfo)
         if not result.csFile:
-            print result.failureReason
+            print(result.failureReason)
             raise RuntimeError
 
         repos.commitChangeSetFile(result.csFile)
         group = self.findAndGetTrove('group-foo=localhost1@rpl:TARGET')
         childTroves = [ x for x in group.iterTroveList(strongRefs=True) if x[0] != 'test:run' ]
-        self.assertEquals(len(childTroves), 3)
+        self.assertEqual(len(childTroves), 3)
         def _getHost(name):
             return str([x[1].trailingLabel().getHost() for x in childTroves 
                         if x[0] == name][0])
@@ -305,7 +305,7 @@ class CookTest(rmakehelp.RmakeHelper):
                       for x in cs.iterNewTroveList() ]
         assert(len(set([x[1] for x in newTroves])))
         flavorList = set([ x[2] for x in newTroves ])
-        self.assertEquals(sorted(str(x) for x in flavorList),
+        self.assertEqual(sorted(str(x) for x in flavorList),
                           ['readline,!ssl', 'ssl'])
 
 test1Recipe = '''

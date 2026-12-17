@@ -25,7 +25,7 @@ hook will find other plugins in whatever directory they are installed.
 TODO: add support for a requires syntax for plugins, and versioning of
 plugin APIs.
 """
-import imp
+import importlib.machinery
 import os
 import sys
 import traceback
@@ -157,7 +157,7 @@ class PluginManager(object):
                     if otherFileMtime > thisFileMtime:
                         continue
                 pluginFiles[pluginFileName] = fileName
-            pluginFiles = pluginFiles.values()
+            pluginFiles = list(pluginFiles.values())
             for fileName in pluginFiles:
                 plugin = self.loadPluginFromFileName(dir, fileName)
                 if plugin is not None:
@@ -215,7 +215,7 @@ class PluginManager(object):
             In this case, we instantiate all such plugins
         """
         plugins = []
-        for class_ in pluginModule.__dict__.itervalues():
+        for class_ in pluginModule.__dict__.values():
             if (isinstance(class_, type)
                 and issubclass(class_, self.pluginClass)):
                 plugin = class_(name, pluginModule.__file__, self)
@@ -274,6 +274,12 @@ class PluginImporter(object):
     def loadFailed(self, path, txt):
         self.warning('Failed to import plugin %s: %s' % (path, txt))
 
+    def find_spec(self, fullname, path=None, target=None):
+        if self.find_module(fullname, path) is None:
+            return None
+        # every module handled here is given a __path__ in exec_module
+        return importlib.machinery.ModuleSpec(fullname, self, is_package=True)
+
     def find_module(self, fullname, path=None):
         if fullname == self.pluginPrefix:
             if path:
@@ -292,24 +298,24 @@ class PluginImporter(object):
             return None
         return self
 
-    def load_module(self, modname):
-        m = imp.new_module(modname)
+    def create_module(self, spec):
+        return None
+
+    def exec_module(self, m):
+        modname = m.__name__
         m.__path__ = [self.pluginPrefix]
-        sys.modules[modname] = m
-        m.__name__ = modname
-        m.__loader__ = self
         m.pluginMgr = self
         if modname == self.pluginPrefix:
             m.__file__ = self.pluginDirs[0]
-            return m
+            return
         assert(modname.startswith(self.pluginPrefix + '.'))
         modname = modname.split('.', 1)[1]
         path = self.find_plugin(modname)
         m.__file__ = path
         try:
-            execfile(path, m.__dict__)
-            return m
-        except Exception, err:
+            with open(path, "rb") as fobj:
+                exec(compile(fobj.read(), path, 'exec'), m.__dict__)
+        except Exception as err:
             self.logger.loadFailed(path, '%s\n%s' % (err, traceback.format_exc()))
             if isinstance(err, ImportError):
                 raise
@@ -322,7 +328,6 @@ class PluginImporter(object):
             the path to that plugin if possible.
         """
         for dir in self.pluginDirs:
-            # FIXME: can I use imp.find_module here?
             base = dir
             rest = name
             while '.' in rest:

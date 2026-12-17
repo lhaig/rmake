@@ -305,7 +305,7 @@ class DirBasedChrootCacheInterface(ChrootCacheInterface):
 
     def _call(self, args):
         p = subprocess.Popen(args, shell=False, stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE)
+                stderr=subprocess.PIPE, universal_newlines=True)
         stdout, stderr = p.communicate()
         if p.returncode:
             msg = "Failed to operate on chroot"
@@ -376,7 +376,7 @@ CACHE_TYPES = {
 
 
 def parseSize(val):
-    if isinstance(val, (int, long)):
+    if isinstance(val, int):
         return val
     val = val.upper()
     if val.endswith('K'):

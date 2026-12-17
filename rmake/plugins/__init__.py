@@ -88,7 +88,7 @@ def getPluginManager(argv, configClass):
     else:
         pluginDirs = cfg.pluginDirs
 
-    disabledPlugins = [ x[0] for x in cfg.usePlugin.items() if not x[1] ]
+    disabledPlugins = [ x[0] for x in list(cfg.usePlugin.items()) if not x[1] ]
     p = PluginManager(pluginDirs, disabledPlugins)
     p.loadPlugins()
     return p

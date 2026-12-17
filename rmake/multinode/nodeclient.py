@@ -79,7 +79,7 @@ class NodeClient(apirpc.ApiServer):
     def poll(self, *args, **kw):
         try:
             return self.bus.poll(*args, **kw)
-        except socket.error, err:
+        except socket.error as err:
             self.error('Socket connection died: %s' % err.args[1])
             self._halt = 1
 

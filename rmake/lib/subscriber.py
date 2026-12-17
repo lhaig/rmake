@@ -44,7 +44,7 @@ class _AbstractStatusSubscriber(Subscriber):
         self.uri = uri
         self.apiVersion = constants.subscriberApiVersion
         self._state = {}
-        for field, default in self.fields.iteritems():
+        for field, default in self.fields.items():
             self[field] = default
 
     def __getitem__(self, key):
@@ -54,12 +54,12 @@ class _AbstractStatusSubscriber(Subscriber):
         self._state[key] = val
 
     def iteritems(self):
-        return self._state.iteritems()
+        return iter(self._state.items())
 
     def iterEvents(self):
         if not self.events:
             return ((x, []) for x in self.listeners)
-        return self.events.iteritems()
+        return iter(self.events.items())
 
     def matches(self, event, subState=None):
         if event in self.events:

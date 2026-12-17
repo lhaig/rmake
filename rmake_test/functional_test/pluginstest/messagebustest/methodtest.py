@@ -81,8 +81,8 @@ class MethodTest(rmakehelp.RmakeHelper):
             try:
                 try:
                     node.client.serve()
-                except Exception, err:
-                    print err
+                except Exception as err:
+                    print(err)
             finally:
                 os._exit(0)
         try:
@@ -98,7 +98,7 @@ class MethodTest(rmakehelp.RmakeHelper):
             try:
                 client.raiseError('a')
                 assert 0, 'should have raised error'
-            except errors.RmakeError, err:
+            except errors.RmakeError as err:
                 assert(str(err) == 'a')
         finally:
             self._kill(pid)

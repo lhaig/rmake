@@ -1,4 +1,4 @@
-#!/usr/bin/python
+#!/usr/bin/python3
 #
 # Copyright (c) SAS Institute Inc.
 #
@@ -66,21 +66,21 @@ class ResetCommand(daemon.DaemonCommand):
                     cfg.getDbContentsPath(), cfg.getProxyDir(),
                     cfg.getResolverCachePath()):
             if os.path.exists(dir):
-                print "Deleting %s" % dir
+                print("Deleting %s" % dir)
                 shutil.rmtree(dir)
 
         for dir in (cfg.getCacheDir(),):
             if os.path.exists(dir):
-                print "Deleting subdirectories of %s" % dir
+                print("Deleting subdirectories of %s" % dir)
                 for subDir in os.listdir(dir):
                     shutil.rmtree(dir + '/' + subDir)
         for path in (cfg.getDbPath()[1],):
             if os.path.exists(path):
-                print "Deleting %s" % path
+                print("Deleting %s" % path)
                 os.remove(path)
         rootManager = rootmanager.ChrootManager(cfg)
         chroots = rootManager.listChroots()
-        print "Deleting %s chroots" % len(chroots)
+        print("Deleting %s chroots" % len(chroots))
         for chroot in chroots:
             rootManager.deleteChroot(chroot)
 register(ResetCommand)
@@ -111,32 +111,32 @@ class StatusCommand(AdminCommand):
         command, subCommand, extra = self.requireParameters(args, 'server',
                                                             allowExtra=True)
         if subCommand == 'messagebus':
-            print "Connected clients: Messages Queued"
+            print("Connected clients: Messages Queued")
             queueLens = adminClient.listMessageBusQueueLengths()
             for sessionId in sorted(adminClient.listMessageBusClients()):
-                print '%s: %s' % (sessionId, queueLens[sessionId])
+                print('%s: %s' % (sessionId, queueLens[sessionId]))
         if subCommand == 'dispatcher':
-            print "Nodes:"
-            print '\n'.join(adminClient.listNodes())
-            print "Queued commands:"
-            print '\n'.join(adminClient.listQueuedCommands())
-            print "Assigned commands:"
+            print("Nodes:")
+            print('\n'.join(adminClient.listNodes()))
+            print("Queued commands:")
+            print('\n'.join(adminClient.listQueuedCommands()))
+            print("Assigned commands:")
             for command, nodeId in adminClient.listAssignedCommands():
-                print "%s: %s" % (command, nodeId)
+                print("%s: %s" % (command, nodeId))
         if subCommand == 'node':
             subCommand, nodeId = self.requireParameters(args[1:], 'nodeId')
-            print "Node %s" % nodeId
+            print("Node %s" % nodeId)
             (queued, active) = adminClient.listNodeCommands(nodeId)
             if queued:
-                print " Queued Commands: "
+                print(" Queued Commands: ")
                 for command in queued:
-                    print "   %s" % command
+                    print("   %s" % command)
             if active:
-                print " Active Commands: "
+                print(" Active Commands: ")
                 for command, pid in active:
-                    print "   %s (pid %s)" % (command, pid)
+                    print("   %s (pid %s)" % (command, pid))
             if not (queued or active):
-                print " (No commands running)"
+                print(" (No commands running)")
 register(StatusCommand)
 
 
@@ -152,7 +152,7 @@ class SuspendCommand(AdminCommand):
         adminClient = self._getAdminClient(cfg)
         adminClient.suspendNodes(args[2:], suspend=self._suspend)
         action = self._suspend and 'Suspended' or 'Resumed'
-        print "%s %d node(s)" % (action, len(args) - 2)
+        print("%s %d node(s)" % (action, len(args) - 2))
 register(SuspendCommand)
 
 
@@ -194,7 +194,7 @@ class rMakeDaemon(daemon.Daemon):
         cfg = self.cfg
         try:
             cfg.sanityCheckForStart()
-        except Exception, e:
+        except Exception as e:
             self.logger.error(e)
             sys.exit(1)
 
@@ -544,7 +544,7 @@ and check the log file at %s for detailed diagnostics.
             job.own()
             buildMgr._installSignalHandlers()
             buildMgr.buildAndExit()
-        except Exception, err:
+        except Exception as err:
             buildMgr.logger.exception("Build initialization failed:")
             job.exceptionOccurred(err, traceback.format_exc())
             os._exit(2)
@@ -553,7 +553,7 @@ and check the log file at %s for detailed diagnostics.
 
     def stopJob(self, jobId):
         job = self.db.getJob(jobId)
-        for pid, jobId in self.buildPids.items():
+        for pid, jobId in list(self.buildPids.items()):
             if jobId == job.jobId:
                 del self.buildPids[pid]
                 self._killPid(pid, hook=self.handleRequestIfReady)
@@ -584,7 +584,7 @@ def main(argv):
         compat.checkRequiredVersions()
         rc = d.mainWithExceptionHandling(argv)
         return rc
-    except options.OptionError, err:
+    except options.OptionError as err:
         d.usage()
         d.logger.error(err)
         return 1

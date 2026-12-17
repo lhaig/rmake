@@ -26,9 +26,7 @@ class _TroveSettingsRegister(type(cfg.ConfigFile)):
         apiutils.register_freezable_classmap('TroveSettings', class_)
 
 
-class TroveSettings(cfg.ConfigFile, buildcfg.FreezableConfigMixin):
-    __metaclass__ = _TroveSettingsRegister
-
+class TroveSettings(cfg.ConfigFile, buildcfg.FreezableConfigMixin, metaclass=_TroveSettingsRegister):
     def __init__(self):
         cfg.ConfigFile.__init__(self)
         buildcfg.FreezableConfigMixin.__init__(self)

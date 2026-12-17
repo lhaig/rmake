@@ -140,7 +140,7 @@ class ChrootQueue(object):
             # a chroot with lots of wrong troves.
             matches[chrootPath] = 2 * len(trovesByNLF.intersection(buildReqsByNLF)) - len(trovesByNLF.difference(buildReqsByNLF))
         if matches:
-            rank, best = sorted((x[1], x[0]) for x in matches.iteritems())[-1]
+            rank, best = sorted((x[1], x[0]) for x in matches.items())[-1]
             if rank >= len(buildReqsByNLF) or not goodRootsOnly:
                 return best
 
@@ -395,7 +395,7 @@ class rMakeChrootServer(object):
                 try:
                     self._startChrootServer()
                 except:
-                    print >> sys.stderr, "Error starting chroot helper:"
+                    print("Error starting chroot helper:", file=sys.stderr)
                     traceback.print_exc()
                     sys.stderr.flush()
             finally:
@@ -438,7 +438,7 @@ class rMakeChrootServer(object):
                 shutil.rmtree(chrootRmakePath)
                 util.mkdirChain(chrootRmakePath)
                 os.symlink(realRmakePath, chrootRmakePath + '/rmake')
-                env.update(x for x in os.environ.items() if x[0].startswith('COVERAGE'))
+                env.update(x for x in list(os.environ.items()) if x[0].startswith('COVERAGE'))
             os.execve(prog, args, env)
 
     def _waitForChrootServer(self, pid):

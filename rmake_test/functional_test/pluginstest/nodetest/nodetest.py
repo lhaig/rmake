@@ -64,8 +64,8 @@ class NodeTest2(rmakehelp.RmakeHelper):
     def _check(self, sessionClient, messageType, **headerValues):
         m = sessionClient.messageProcessor.sendMessage._mock.popCall()[0][0]
         assert(isinstance(m, messageType))
-        for key, value in headerValues.items():
-            self.assertEquals(getattr(m.headers,key), value)
+        for key, value in list(headerValues.items()):
+            self.assertEqual(getattr(m.headers,key), value)
 
     def _setupMockNode(self):
         from rmake.messagebus import messages
@@ -118,7 +118,7 @@ class NodeTest2(rmakehelp.RmakeHelper):
         mock.mockMethod(server.chrootManager.getRootFactory)
         sessionClient.handle_message(m)
         commandClass = server.queueCommand._mock.calls[0][0][0]
-        self.assertEquals(commandClass, command.BuildCommand)
+        self.assertEqual(commandClass, command.BuildCommand)
         commandClass = mock.mockClass(command.BuildCommand,
                                       mock_enable=['pid'],
                                       getCommandId=lambda: 'CMD-1',
@@ -165,8 +165,8 @@ class NodeTest2(rmakehelp.RmakeHelper):
         fclient().getMessageBusInfo._mock.setReturns([None, msgBusInfo])
 
         server = workernode.rMakeWorkerNodeServer(cfg)
-        self.assertEquals(len(time.sleep._mock.calls), 2, 'sleep should have been called twice')
-        self.assertEquals(len(fclient().getMessageBusInfo._mock.calls), 3)
+        self.assertEqual(len(time.sleep._mock.calls), 2, 'sleep should have been called twice')
+        self.assertEqual(len(fclient().getMessageBusInfo._mock.calls), 3)
 
     def testNodeServerInitializationFailure(self):
         from rmake.multinode import workernode
@@ -197,7 +197,7 @@ class NodeTest2(rmakehelp.RmakeHelper):
         server.queueCommand(commandClass, None, 'CMD-1')
         mock.mockFunctionOnce(os, 'fork', 342)
         server._serveLoopHook()
-        self.assertEquals(rpcClient.listCommands(), ([], [('CMD-1', 342)]))
+        self.assertEqual(rpcClient.listCommands(), ([], [('CMD-1', 342)]))
 
     def testNodeServerFull(self):
         from rmake.messagebus import messages
@@ -207,7 +207,7 @@ class NodeTest2(rmakehelp.RmakeHelper):
         node = self.startNode(messageBusPort=port)
         admin = self.getAdminClient(port)
         clients = admin.listMessageBusClients()
-        nodeId = [ x[0] for x in clients.items() if x[1] == 'WORKER' ][0]
+        nodeId = [ x[0] for x in list(clients.items()) if x[1] == 'WORKER' ][0]
 
 
         # send a build command - we'll listen for a commandStatus
@@ -227,7 +227,7 @@ class NodeTest2(rmakehelp.RmakeHelper):
         while admin.listNodeCommands(nodeId)[1]:
             subscriber.poll()
             time.sleep(.1)
-        print "Command Done"
+        print("Command Done")
         subscriber.poll()
         # we should have gotten a troveBuilding message at some point,
         # and then a troveBuilt!
@@ -246,7 +246,7 @@ class NodeTest2(rmakehelp.RmakeHelper):
         node = self.startNode(messageBusPort=port)
         admin = self.getAdminClient(port)
         clients = admin.listMessageBusClients()
-        nodeId = [ x[0] for x in clients.items() if x[1] == 'WORKER' ][0]
+        nodeId = [ x[0] for x in list(clients.items()) if x[1] == 'WORKER' ][0]
 
         # send a build command - we'll listen for a commandStatus
         # command.

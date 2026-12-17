@@ -256,9 +256,9 @@ NameError: name 'b' is not defined
 '''
         if sys.version_info > (2, 5):
             errStr = errStr.replace('?', '<module>')
-        self.assertEquals(failureReason, errStr)
+        self.assertEqual(failureReason, errStr)
         trv5 = troveDict['testcase5:source']
-        self.assertEquals(str(trv5.getFailureReason()),
+        self.assertEqual(str(trv5.getFailureReason()),
                      'Could not satisfy build requirements: bbbbbbb:devel=[]')
         assert(str(b.job.getFailureReason()) == """\
 Failed while building: Build job had failures:
@@ -287,7 +287,7 @@ Failed while building: Build job had failures:
             b.worker.stopAllCommands()
             raise
         logFile.restoreOutput()
-        assert b.job.isBuilt(), b.job.troves.values()[0].getFailureReason().getTraceback()
+        assert b.job.isBuilt(), list(b.job.troves.values())[0].getFailureReason().getTraceback()
         trv = self.findAndGetTrove('testcase=rmakehost@local:linux')
         buildReqs = trv.getBuildRequirements()
         assert len(buildReqs) == 2, "Got cross req twice!"
@@ -364,7 +364,7 @@ class BuildReq(PackageRecipe):
         logFile.redirectOutput()
         b.build()
         logFile.restoreOutput()
-        trove = b.job.troves.values()[0]
+        trove = list(b.job.troves.values())[0]
         assert(str(trove.getFailureReason()).endswith(
                                         'This fake policy always breaks.'))
 
@@ -453,7 +453,7 @@ class BuildReq(PackageRecipe):
         logFile.redirectOutput()
         b.build()
         logFile.restoreOutput()
-        assert b.job.isBuilt(), b.job.troves.values()[0].getFailureReason()
+        assert b.job.isBuilt(), list(b.job.troves.values())[0].getFailureReason()
 
 
 
@@ -635,7 +635,7 @@ class BuildReq(PackageRecipe):
         build.initializeBuild()
 
         for buildTrove in job.iterTroves():
-            self.failIf(buildTrove.isPrebuilt(), "Group trove is pre-built")
+            self.assertFalse(buildTrove.isPrebuilt(), "Group trove is pre-built")
 
     def testBuildImages(self):
         rbuildServer = self.startMockRbuilder()
@@ -660,7 +660,7 @@ class BuildReq(PackageRecipe):
         except Exception:
             b.worker.stopAllCommands()
             raise
-        log = db.getTroveBuildLog(1, job.troves.values()[0].getNameVersionFlavor(), 0)[1]
+        log = db.getTroveBuildLog(1, list(job.troves.values())[0].getNameVersionFlavor(), 0)[1]
         expectedLog = '''\
 0: Working: 51
 0: Working: 101
@@ -683,7 +683,7 @@ class BuildReq(PackageRecipe):
         jobId = helper.buildJob(job)
         helper.waitForJob(jobId)
         db = self.openRmakeDatabase()
-        trove = job.troves.values()[0]
+        trove = list(job.troves.values())[0]
         nvfc = list(trove.getNameVersionFlavor()) + [trove.getContext()]
         log = db.getTroveBuildLog(1, nvfc, 0)[1]
         expectedLog = '''\
@@ -710,8 +710,8 @@ class BuildReq(PackageRecipe):
             ('group-foo', 'imageType', {}),
             ('group-foo', 'imageType', {})
         ])
-        self.assertEquals(
-            [x[3] for x in job.troves.keys()],
+        self.assertEqual(
+            [x[3] for x in list(job.troves.keys())],
             ['Image_3', 'Image_2', 'Image_Name_(1)', 'Image_Name'])
 
         jobId = helper.buildJob(job)
@@ -723,7 +723,7 @@ class BuildReq(PackageRecipe):
 0: Working: 151
 0: Finished.
 '''
-        for trove in job.troves.values():
+        for trove in list(job.troves.values()):
             nvfc = list(trove.getNameVersionFlavor()) + [trove.getContext()]
             log = db.getTroveBuildLog(1, nvfc, 0)[1]
             assert(expectedLog in log)

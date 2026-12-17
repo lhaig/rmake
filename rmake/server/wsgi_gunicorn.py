@@ -17,7 +17,7 @@
 
 import os
 import socket
-import urllib
+import urllib.request, urllib.parse, urllib.error
 from gunicorn.app import base
 from gunicorn.workers import sync
 from rmake.server.wsgi_server import WSGIApplication
@@ -51,13 +51,13 @@ class GunicornServer(base.BaseApplication):
 
         bind = []
         for uri in self.serverCfg.getServerUris():
-            scheme, url = urllib.splittype(uri)
+            scheme, url = urllib.parse.splittype(uri)
             if scheme == 'unix':
                 bind.append('unix:' + url)
             elif scheme in ('http', 'https'):
-                host, path = urllib.splithost(url)
+                host, path = urllib.parse.splithost(url)
                 if ':' in host:
-                    host, port = urllib.splitport(host)
+                    host, port = urllib.parse.splitport(host)
                     port = int(port)
                 else:
                     port = 9999

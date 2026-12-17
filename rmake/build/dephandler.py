@@ -24,7 +24,6 @@ import itertools
 import os
 import sys
 import traceback
-import xmlrpclib
 
 from conary.deps import deps
 from conary.lib import digestlib
@@ -40,6 +39,7 @@ from rmake.build.buildstate import AbstractBuildState
 
 from rmake.lib.apiutils import freeze,thaw,register
 from rmake.lib import flavorutil
+from rmake.lib import xmlrpc_null
 
 FAILURE_REASON_FAILED = 0
 FAILURE_REASON_BUILDREQ = 1
@@ -86,7 +86,7 @@ class ResolveJob(object):
                 '\1'.join('\0'.join(sorted(str(y) for y in x))
                     for x in self.buildCfg.resolveTroveTups),
                 ]
-        return digestlib.sha1('\2'.join(inputs)).hexdigest()
+        return digestlib.sha1('\2'.join(inputs).encode('utf-8')).hexdigest()
 
     def __freeze__(self):
         d = dict(trove=freeze('BuildTrove', self.trove),
@@ -240,13 +240,13 @@ class DependencyBasedBuildState(AbstractBuildState):
 
                 for crossReq in trove.getCrossRequirementSpecs():
                     self._addReq(trove, crossReq, True)
-            except Exception, err:
+            except Exception as err:
                 errMsg =  'Error adding buildreqs to %s: %s: %s' % (trove.getName(), err.__class__.__name__, err)
                 failureReason = failure.LoadFailed(errMsg,
                                                    traceback.format_exc())
                 trove.troveFailed(failureReason)
                 # We can't continue the build now
-                raise errors.RmakeError, errMsg, sys.exc_info()[2]
+                raise errors.RmakeError(errMsg).with_traceback(sys.exc_info()[2])
 
             # if're loading something that we're also building
             # then we should make sure that we build the thing with the 
@@ -291,7 +291,7 @@ class DependencyBasedBuildState(AbstractBuildState):
                                                 flavor.toStrongFlavor())):
                         self.dependsOn(trove, provTrove,
                                         (False, (name, version, flavor)))
-        for troveList in self.groupsByNameVersion.values():
+        for troveList in list(self.groupsByNameVersion.values()):
             if len(troveList) <= 1:
                 continue
             flavorList = [ x.getFullFlavor() for x in troveList ]
@@ -375,7 +375,7 @@ class DependencyBasedBuildState(AbstractBuildState):
         self.hardDepGraph.delete(trove)
 
     def getAllBinaries(self):
-        return self.builtTroves.values()
+        return list(self.builtTroves.values())
 
     def disallow(self, trove):
         self.disallowed.add(trove)
@@ -429,7 +429,7 @@ class DependencyBasedBuildState(AbstractBuildState):
         return self.buildReqTroves[trove]
 
     def popBuildableTrove(self):
-        trove = self.buildReqTroves.keys()[0]
+        trove = list(self.buildReqTroves.keys())[0]
         return (trove, self.buildReqTroves.pop(trove))
 
     def getDependencyGraph(self):
@@ -828,7 +828,7 @@ class DependencyHandler(object):
         # otherwise, we've got a bunch of troves that were delayed
         # because they have dependencies that couldn't be matched.
         # fail 'em.
-        for trv,missingDeps in self._delayed.items():
+        for trv,missingDeps in list(self._delayed.items()):
             trv.troveMissingDependencies(missingDeps)
         self._delayed = {}
 
@@ -1132,12 +1132,12 @@ class ResolverCache(object):
             return None
         path = os.path.join(self.path, hash)
         try:
-            fobj = open(path)
-        except IOError, err:
+            fobj = open(path, 'rb')
+        except IOError as err:
             if err.args[0] == errno.ENOENT:
                 return None
             raise
-        result = xmlrpclib.loads(fobj.read())[0][0]
+        result = xmlrpc_null.loads(fobj.read())[0][0]
         fobj.close()
         return thaw('ResolveResult', result)
 
@@ -1146,6 +1146,6 @@ class ResolverCache(object):
             return
         path = os.path.join(self.path, result.jobHash)
         result = freeze('ResolveResult', result)
-        fobj = util.AtomicFile(path, chmod=0644)
-        fobj.write(xmlrpclib.dumps((result,)))
+        fobj = util.AtomicFile(path, chmod=0o644)
+        fobj.write(xmlrpc_null.dumps((result,)))
         fobj.commit()

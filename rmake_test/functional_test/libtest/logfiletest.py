@@ -74,7 +74,7 @@ class LogFileTest(rmakehelp.RmakeHelper):
         fd = os.open(path, os.O_CREAT | os.O_APPEND | os.O_WRONLY)
         logFile = logfile.LogFile(fd)
         logFile.redirectOutput()
-        print 'foo!'
+        print('foo!')
         logFile.close()
         assert(open(path).read() == 'foo!\n')
         assert(self.captureOutput(sys.stdout.write, 'bar\n')[1] == 'bar\n')
@@ -82,7 +82,7 @@ class LogFileTest(rmakehelp.RmakeHelper):
     def testTee(self):
         def _redirect(logFile):
             logFile.teeOutput()
-            print 'foo'
+            print('foo')
             logFile.close()
 
         path = self.workDir + '/logfile'
@@ -102,7 +102,7 @@ class LogFileTest(rmakehelp.RmakeHelper):
         try:
             logFile = logfile.LogFile(path)
             logFile.logToPort('localhost', p.port)
-            print "foo",
+            print("foo", end=' ')
         finally:
             logFile.close()
             pid, status = self.waitThenKill(pid)

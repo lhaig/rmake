@@ -23,7 +23,7 @@ import re
 import os
 import sys
 import time
-import StringIO
+import io
 
 
 from rmake_test import rmakehelp
@@ -151,21 +151,21 @@ class QueryTest(rmakehelp.RmakeHelper):
 
         rv, txt = self.captureOutput(query.displayJobInfo, client, job.jobId,
                                      showConfig=True)
-        sio = StringIO.StringIO(txt)
+        sio = io.StringIO(txt)
         txtarr = [ x.strip() for x in sio.readlines() ]
         self.failUnlessIn('[x86]', txtarr)
         # Make sure we can read the config
         ncfg = buildcfg.BuildConfiguration(readConfigFiles=False)
         sio.seek(0)
         ncfg.readObject('/some/path', sio)
-        self.failUnless(ncfg.hasSection('x86'))
+        self.assertTrue(ncfg.hasSection('x86'))
 
         # Now display config for just one trove
         rv, txt = self.captureOutput(query.displayJobInfo, client, job.jobId,
                                      troveSpecs=['foo'], showConfig=True)
-        sio = StringIO.StringIO(txt)
+        sio = io.StringIO(txt)
         txtarr = [ x.strip() for x in sio.readlines() ]
-        self.failUnlessEqual(txtarr[2], '[x86]')
+        self.assertEqual(txtarr[2], '[x86]')
 
     def testQueryTracebacks(self):
         client = self.getRmakeHelper()
@@ -227,7 +227,7 @@ output
         assert(query.getTimeDifference(3664) == '1 hour, 1 min')
 
         def _test(diff, expected):
-            self.assertEquals(query.getOldTime(time.time() - diff), expected)
+            self.assertEqual(query.getOldTime(time.time() - diff), expected)
         _test(60 * 60 * 24 * 15, '2 weeks ago')
         _test(60 * 60 * 24 * 10, '1 week ago')
         _test(60 * 60 * 24 * 4, '4 days ago')
@@ -282,7 +282,7 @@ output
         rc, txt = self.captureOutput(query.displayJobInfo, client, job.jobId,
                                      ['foo{foo}'], showBuildLogs=True)
         txt = re.sub('Start: .*Build time:.*', 'Start: TIME', txt)
-        self.assertEquals(txt.split(), '''2     Initialized               
+        self.assertEqual(txt.split(), '''2     Initialized               
        foo:source=:linux/1-1{foo}
          State: Failed           
          Start: TIME
@@ -295,7 +295,7 @@ bar
         rc, txt = self.captureOutput(query.displayJobInfo, client, job.jobId,
                                      [], showBuildLogs=True)
         txt = re.sub('Start: .*Build time:.*', 'Start: TIME', txt)
-        self.assertEquals(txt.split(), '''2     Initialized               
+        self.assertEqual(txt.split(), '''2     Initialized               
       (1 troves) foo
        foo:source=:linux/1-1
          State: Unbuildable         

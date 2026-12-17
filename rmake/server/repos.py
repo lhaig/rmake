@@ -1,4 +1,4 @@
-#!/usr/bin/python
+#!/usr/bin/python3
 #
 # Copyright (c) SAS Institute Inc.
 #
@@ -75,7 +75,7 @@ def startRepository(cfg, fork = True, logger=None):
             password = ''.join([ chr(random.randrange(ord('a'), ord('z'))) 
                                for x in range(10)])
             open(passwordFile, 'w').write(password + '\n')
-            os.chmod(reposDir + '/password', 0700)
+            os.chmod(reposDir + '/password', 0o700)
         cfg.reposUser.addServerGlob(cfg.reposName, 'rmake', password)
 
     serverConfig = os.path.join(cfg.getReposDir(), 'serverrc')
@@ -143,8 +143,8 @@ def startRepository(cfg, fork = True, logger=None):
         os.execv('%s/server/server.py' % conaryDir,
                  ['%s/server/server.py' % conaryDir,
                   '--config-file', cfg.getReposConfigPath()])
-    except Exception, err:
-        print >>sys.stderr, 'Could not start repository server: %s' % err
+    except Exception as err:
+        print('Could not start repository server: %s' % err, file=sys.stderr)
         os._exit(1)
 
 def startProxy(cfg, fork = True, logger=None):
@@ -198,8 +198,8 @@ def startProxy(cfg, fork = True, logger=None):
         os.execv('%s/server/server.py' % conaryDir,
                  ['%s/server/server.py' % conaryDir,
                   '--config-file', cfg.getProxyConfigPath()])
-    except Exception, err:
-        print >>sys.stderr, 'Could not start proxy server: %s' % err
+    except Exception as err:
+        print('Could not start proxy server: %s' % err, file=sys.stderr)
         os._exit(1)
 
 def pingServer(cfg, proxyUrl=None):
@@ -218,7 +218,7 @@ def pingServer(cfg, proxyUrl=None):
     for i in range(0,20000):
         try:
             repos.c[cfg.reposName].checkVersion()
-        except Exception, err:
+        except Exception as err:
             time.sleep(.1)
         else:
             return True

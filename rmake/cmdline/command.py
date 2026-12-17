@@ -102,12 +102,13 @@ class rMakeCommand(options.AbstractCommand):
         if not usedContext and context:
             raise errors.RmakeError('No such context "%s"' % context)
 
-    def processConfigOptions(self, (buildConfig, conaryConfig, pluginManager), 
+    def processConfigOptions(self, configsAndPlugins, 
                              cfgMap, argSet):
         """
             Manage any config maps we've set up, converting 
             assigning them to the config object.
         """ 
+        (buildConfig, conaryConfig, pluginManager) = configsAndPlugins
         configFileList = argSet.pop('build-config-file', [])
         if not isinstance(configFileList, list):
             configFileList = list(configFileList)
@@ -126,7 +127,7 @@ class rMakeCommand(options.AbstractCommand):
             conaryConfig.read(path, exception=True)
         self._setContext(buildConfig, conaryConfig, argSet)
 
-        for (arg, data) in cfgMap.items():
+        for (arg, data) in list(cfgMap.items()):
             cfgName, paramType = data[0:2]
             value = argSet.pop(arg, None)
             if value is not None:
@@ -196,7 +197,7 @@ def _getJobIdOrUUId(val):
         if isinstance(val, str) and len(val) == 32:
             return val
         else:
-            raise errors.ParseError, 'Not a valid jobId or UUID: %s' % val
+            raise errors.ParseError('Not a valid jobId or UUID: %s' % val)
 
 class BuildCommand(rMakeCommand):
     '''Builds the specified packages or recipes.  '''
@@ -572,7 +573,7 @@ class DeleteCommand(rMakeCommand):
                         or not isinstance(toVal, int)):
                         raise ParseError('Must use jobIds when specifying'
                                          ' range to delete')
-                    toDelete.extend(xrange(fromVal, toVal + 1))
+                    toDelete.extend(range(fromVal, toVal + 1))
         client.deleteJobs(toDelete)
 register(DeleteCommand)
 
@@ -588,8 +589,8 @@ class HelpCommand(rMakeCommand):
             command = subCommands[0]
             commands = self.mainHandler._supportedCommands
             if not command in commands:
-                print "%s: no such command: '%s'" % (self.mainHandler.name,
-                                                     command)
+                print("%s: no such command: '%s'" % (self.mainHandler.name,
+                                                     command))
                 sys.exit(1)
             commands[command].usage()
         else:
@@ -769,9 +770,9 @@ class ListCommand(rMakeCommand):
         for node in client.client.listNodes():
             buildFlavors = ', '.join(['[%s]' % x for x in node.flavors])
             if node.slots > 1:
-                print '%s %s (%s slots)' % (node.name, buildFlavors, node.slots)
+                print('%s %s (%s slots)' % (node.name, buildFlavors, node.slots))
             else:
-                print '%s %s (1 slot)' % (node.name, buildFlavors)
+                print('%s %s (1 slot)' % (node.name, buildFlavors))
             for chroot in node.chroots:
                 if chroot.active:
                     query.displayChroot(chroot)

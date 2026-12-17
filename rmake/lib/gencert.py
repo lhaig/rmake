@@ -1,4 +1,4 @@
-#!/usr/bin/python
+#!/usr/bin/python3
 #
 # Copyright (c) SAS Institute Inc.
 #
@@ -22,8 +22,12 @@ import random
 import sys
 import time
 from conary.lib import util as conary_util
-from M2Crypto import ASN1, EVP, RSA, X509
-from M2Crypto import threading as m2threading
+try:
+    from M2Crypto import ASN1, EVP, RSA, X509
+    from M2Crypto import threading as m2threading
+except ImportError:
+    # Certificate generation needs M2Crypto; importing this module does not.
+    ASN1 = EVP = RSA = X509 = m2threading = None
 
 
 E_VALUE = 65537
@@ -55,13 +59,15 @@ def new_cert(keySize, subject, expiry, issuer=None, issuer_evp=None,
                 'not after' attributes.
     """
 
+    _require_m2crypto()
+
     # Generate RSA key and a matching EVP (signing helper).
     rsa = RSA.gen_key(keySize, e_value, lambda *_: None)
     evp = EVP.PKey()
     evp.assign_rsa(rsa, capture=False)
 
     # Create X509 object and assign parameters.
-    now = long(time.time() + timestamp_offset)
+    now = int(time.time() + timestamp_offset)
     not_before = ASN1.ASN1_UTCTIME()
     not_before.set_time(now)
     not_after = ASN1.ASN1_UTCTIME()
@@ -179,12 +185,12 @@ def writeCert(options, rsa, x509):
     prescribed by the command-line C{options}.
     """
     if options.output:
-        certOut = conary_util.AtomicFile(options.output, chmod=0600)
+        certOut = conary_util.AtomicFile(options.output, chmod=0o600)
     else:
         certOut = sys.stdout
 
     if options.output_key and options.output_key != options.output:
-        keyOut = conary_util.AtomicFile(options.output_key, chmod=0600)
+        keyOut = conary_util.AtomicFile(options.output_key, chmod=0o600)
     else:
         keyOut = certOut
 
@@ -199,7 +205,14 @@ def writeCert(options, rsa, x509):
     return 0
 
 
+def _require_m2crypto():
+    if X509 is None:
+        raise RuntimeError("certificate generation is not available because "
+                "M2Crypto is not installed")
+
+
 def main(args):
+    _require_m2crypto()
     parser = optparse.OptionParser()
 
     # Generate CA mode
@@ -234,7 +247,7 @@ def main(args):
 
     options, args = parser.parse_args(args)
     if args:
-        print "Unexpected argument"
+        print("Unexpected argument")
         parser.print_help()
         return 1
 
@@ -247,7 +260,7 @@ def main(args):
     elif options.new_client:
         return new_client(options)
     else:
-        print "Must specify a command, one of -a -s -n"
+        print("Must specify a command, one of -a -s -n")
         parser.print_help()
         return 1
 

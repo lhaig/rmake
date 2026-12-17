@@ -149,7 +149,7 @@ class Command(server.Server):
         try:
             self._try('Command', self._runCommand)
             os._exit(0)
-        except SystemExit, err:
+        except SystemExit as err:
             os._exit(err.args[0])
         except:
             # error occurred, but we'll let our parent node send out the
@@ -166,7 +166,7 @@ class Command(server.Server):
     def runCommandNoExit(self):
         try:
             self._try('Command', self._runCommand)
-        except SystemExit, err:
+        except SystemExit as err:
             return err.args[0]
         return 0
 
@@ -183,9 +183,9 @@ class Command(server.Server):
             self.logger.info('Running Command... (pid %s)' % os.getpid())
             try:
                 self.runCommand()
-            except SystemExit, err:
+            except SystemExit as err:
                 raise
-            except Exception, err:
+            except Exception as err:
                 if isinstance(err, SystemExit) and not err.args[0]:
                     self.commandFinished()
                 else:
@@ -248,7 +248,8 @@ class AttachedCommand(Command):
             self.parent = job
         self.publisher = None
 
-    def _handleData(self, (jobId, eventList)):
+    def _handleData(self, jobEvents):
+        (jobId, eventList) = jobEvents
         self.eventHandler._receiveEvents(*thaw('EventList', eventList))
 
     def getTrove(self):
@@ -266,10 +267,10 @@ class AttachedCommand(Command):
             self.publisher = PipePublisher(self.writePipe)
             self.publisher.attach(self.parent)
             self.runAttachedCommand()
-        except SystemExit, err:
+        except SystemExit as err:
             self.writePipe.flush()
             raise
-        except Exception, err:
+        except Exception as err:
             self.logger.error(traceback.format_exc())
             # even if there's an exception in here, we don't really
             # want to retry the build.
@@ -285,9 +286,9 @@ class AttachedCommand(Command):
         try:
             self.writePipe.handleWriteIfReady()
             self._attachedServeLoopHook()
-        except SystemExit, err:
+        except SystemExit as err:
             raise
-        except Exception, err:
+        except Exception as err:
             self.logger.error(traceback.format_exc())
             reason = failure.InternalError(str(err), traceback.format_exc())
             self.setFailure(reason)
@@ -325,7 +326,7 @@ class BuildCommand(AttachedCommand):
             self.chrootFactory.create()
             self.chroot = self.chrootFactory.start(
                                         lambda: self._fork('Chroot server'))
-        except Exception, err:
+        except Exception as err:
             # sends off messages to all listeners that this trove failed.
             self.logger.error(traceback.format_exc())
             trove.chrootFailed(str(err), traceback.format_exc())
@@ -390,7 +391,7 @@ class BuildCommand(AttachedCommand):
                              x in cs.iterNewTroveList() ]
                 try:
                     repos.commitChangeSet(cs)
-                except CommitError, err:
+                except CommitError as err:
                     # someone else committed this package between 
                     # our building and committing
                     if 'already exists' in str(err):
@@ -405,7 +406,7 @@ class BuildCommand(AttachedCommand):
                 reason = buildResult.getFailureReason()
                 trove.troveFailed(reason)
                 # passes through to killRoot at the bottom.
-        except Exception, e:
+        except Exception as e:
             self.logger.error(traceback.format_exc())
             reason = failure.InternalError(str(e), traceback.format_exc())
             trove.troveFailed(reason)
@@ -414,12 +415,12 @@ class BuildCommand(AttachedCommand):
     def _shutDown(self):
         try:
             self.chroot.stop()
-        except OSError, err:
+        except OSError as err:
             if err.errno != errno.ESRCH:
                 raise
             else:
                 return
-        except errors.OpenError, err:
+        except errors.OpenError as err:
             pass
         self._killAllPids()
         if self.buildCfg.cleanAfterCook and self.trove.isBuilt():
@@ -449,7 +450,7 @@ class StopCommand(Command):
         Command.commandDied(self, status)
         try:
             pid, status = os.waitpid(self.targetCommand.pid, os.WNOHANG)
-        except OSError, err:
+        except OSError as err:
             if err.errno == errno.ECHILD:
                 pass
             elif err.errno == errno.ESRCH:

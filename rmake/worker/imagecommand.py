@@ -50,7 +50,7 @@ class ImageCommand(command.AttachedCommand):
                                                       trove.getImageOptions())
             trove.setImageBuildId(buildId)
             self.client.startImage(buildId)
-            trove.troveBuilding(0, trove.settings.items())
+            trove.troveBuilding(0, list(trove.settings.items()))
             curStatus, message = self.watchImage(buildId)
             if curStatus == 300:
                 time.sleep(2)
@@ -61,7 +61,7 @@ class ImageCommand(command.AttachedCommand):
             else:
                 trove.troveFailed(message)
             return
-        except Exception, err:
+        except Exception as err:
             # sends off messages to all listeners that this trove failed.
             self.logger.error(traceback.format_exc())
             trove.troveFailed(str(err), traceback.format_exc())
@@ -75,7 +75,7 @@ class ImageCommand(command.AttachedCommand):
                 raise errors.RmakeError(buildStatus)
             if curStatus != buildStatus:
                 curStatus = buildStatus
-                print '%s: %s' % (buildId, curStatus['message'])
+                print('%s: %s' % (buildId, curStatus['message']))
                 sys.stdout.flush()
                 if curStatus['status'] > 200:
                     break

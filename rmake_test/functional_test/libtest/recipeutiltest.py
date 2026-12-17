@@ -43,7 +43,7 @@ class RecipeUtilTest(rmakehelp.RmakeHelper):
         job = self.newJob((trv.getName(), trv.getVersion(), flavor))
         results = recipeutil.getSourceTrovesFromJob(job, repos=repos,
             reposName=self.rmakeCfg.reposName)
-        self.failUnless(results.values()[0].flavor.stronglySatisfies(
+        self.assertTrue(list(results.values())[0].flavor.stronglySatisfies(
             deps.parseFlavor('readline,!ssl')))
 
     def testLoadInstalledInRoot(self):
@@ -95,7 +95,7 @@ class RecipeUtilTest(rmakehelp.RmakeHelper):
                           [('load.recipe', fixtures.loadRecipe)])
         job = self.newJob(trv)
         results = recipeutil.getSourceTrovesFromJob(job, repos=repos)
-        self.assertEqual(results.values()[0].packages,
+        self.assertEqual(list(results.values())[0].packages,
             set(['load', 'loaded-2.0']))
 
     def testLoadFactoryRecipe(self):
@@ -109,6 +109,6 @@ class RecipeUtilTest(rmakehelp.RmakeHelper):
         job = self.newJob((trv.getName(), trv.getVersion(), trv.getFlavor()))
         results = recipeutil.getSourceTrovesFromJob(job, repos=repos,
             reposName=self.rmakeCfg.reposName)
-        self.failUnless('setup:runtime'
-            in results.values()[0].buildRequirements, 
+        self.assertTrue('setup:runtime'
+            in list(results.values())[0].buildRequirements, 
             "Build Requirements were not loaded.")

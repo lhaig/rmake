@@ -1,4 +1,4 @@
-#!/usr/bin/python
+#!/usr/bin/python3
 #
 # Copyright (c) SAS Institute Inc.
 #
@@ -22,6 +22,7 @@ from rmake_test import rmakehelp
 from rmake.build import buildcfg
 
 from rmake import compat
+import importlib
 
 class TestrMakeBuildContext(rmakehelp.RmakeHelper):
     def testDefaultBuildReqs(self):
@@ -29,14 +30,14 @@ class TestrMakeBuildContext(rmakehelp.RmakeHelper):
         try:
             self.mock(compat, 'ConaryVersion', conaryV)
             conaryV().supportsDefaultBuildReqs._mock.setReturn(True)
-            reload(buildcfg)
+            importlib.reload(buildcfg)
             cfg = buildcfg.BuildConfiguration(readConfigFiles=False)
-            self.assertEquals(cfg.defaultBuildReqs, [])
+            self.assertEqual(cfg.defaultBuildReqs, [])
             conaryV().supportsDefaultBuildReqs._mock.setReturn(False)
-            reload(buildcfg)
+            importlib.reload(buildcfg)
             cfg = buildcfg.BuildConfiguration(readConfigFiles=False)
-            self.assertEquals('conary-build:runtime' in cfg.defaultBuildReqs, True)
-            self.assertEquals('filesystem' in cfg.defaultBuildReqs, True)
+            self.assertEqual('conary-build:runtime' in cfg.defaultBuildReqs, True)
+            self.assertEqual('filesystem' in cfg.defaultBuildReqs, True)
         finally:
             self.unmock()
-            reload(buildcfg)
+            importlib.reload(buildcfg)

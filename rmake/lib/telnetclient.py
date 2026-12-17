@@ -1,4 +1,4 @@
-#!/usr/bin/python
+#!/usr/bin/python3
 #
 # Copyright (c) SAS Institute Inc.
 #
@@ -23,10 +23,10 @@ import select
 import signal
 import struct
 import sys
-import telnetlib
+from rmake.lib import _telnetlib as telnetlib
 import termios
 
-from telnetlib import IAC, IP, SB, SE, NAWS
+from rmake.lib._telnetlib import IAC, IP, SB, SE, NAWS
 
 def getTerminalSize():
     s = struct.pack('HHHH', 0, 0, 0, 0)
@@ -67,7 +67,7 @@ class TelnetClient(telnetlib.Telnet):
     def updateTerminalSize(self):
         rows, cols = getTerminalSize()
         out = struct.pack('>HH', cols, rows)
-        out.replace('\xFF', '\xFF\xFF')  # escape IAC
+        out = out.replace(b'\xFF', b'\xFF\xFF')  # escape IAC
         self.sock.sendall(IAC + SB + NAWS + out + IAC + SE)
 
     def interact(self):
@@ -83,7 +83,7 @@ class TelnetClient(telnetlib.Telnet):
                     try:
                         rfd, wfd, xfd = select.select(neededReaders,
                                                       neededWriters, [])
-                    except select.error, err:
+                    except select.error as err:
                         if err.args[0] != errno.EINTR: # ignore interrupted select
                             raise
                     readyReaders.extend(rfd)
@@ -105,13 +105,13 @@ class TelnetClient(telnetlib.Telnet):
                     try:
                         text = self.read_eager()
                     except EOFError:
-                        print '*** Connection closed by remote host ***'
+                        print('*** Connection closed by remote host ***')
                         break
                     if text:
-                        sys.stdout.write(text)
-                        sys.stdout.flush()
+                        sys.stdout.buffer.write(text)
+                        sys.stdout.buffer.flush()
                 if sys.stdin in readyReaders and self in readyWriters:
-                    line = sys.stdin.read(4096)
+                    line = os.read(sys.stdin.fileno(), 4096)
                     if not line:
                         break
                     self.write(line)

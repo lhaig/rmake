@@ -1,4 +1,4 @@
-#!/usr/bin/python
+#!/usr/bin/python3
 #
 # Copyright (c) SAS Institute Inc.
 #
@@ -112,7 +112,7 @@ class ChrootServer(apirpc.XMLApiServer):
         buildCfg.context = None
         checkin.checkout(repos, buildCfg, checkoutPath,
                          ['%s=%s' % (troveName, troveVersion)])
-        os.chmod(checkoutPath, 0775)
+        os.chmod(checkoutPath, 0o775)
 
     @api(version=1)
     @api_parameters(1, 'BuildConfiguration', 'label',
@@ -211,13 +211,13 @@ class ChrootServer(apirpc.XMLApiServer):
     def _serveLoopHook(self):
         try:
             ready = select.select(self._unconnectedSubscribers, [], [], 0.1)[0]
-        except select.error, err:
+        except select.error as err:
             ready = []
         for socket in ready:
             troveTup = self._unconnectedSubscribers.pop(socket)
             socket, caddr = socket.accept()
             self._subscribers.setdefault(troveTup, []).append(socket)
-        for troveInfo, buildInfo in self._buildInfo.items():
+        for troveInfo, buildInfo in list(self._buildInfo.items()):
             results = cook.getResults(*buildInfo)
             if not results:
                 continue
@@ -263,7 +263,7 @@ class ChrootServer(apirpc.XMLApiServer):
         sys.exit(0)
 
     def _stopBuilds(self):
-        for troveNVF, buildInfo in self._buildInfo.items():
+        for troveNVF, buildInfo in list(self._buildInfo.items()):
             cook.stopBuild(*buildInfo)
             del self._buildInfo[troveNVF]
 
@@ -291,7 +291,7 @@ class ChrootClient(object):
             return True
         try:
             ready = select.select([self.resultsReadySocket], [], [], timeout)[0]
-        except select.error, err:
+        except select.error as err:
             return False
         if ready:
             done = self.resultsReadySocket.recv(1024)
@@ -351,7 +351,7 @@ class ChrootClient(object):
             return
         try:
             pid, status = os.waitpid(self.pid, os.WNOHANG)
-        except OSError, err:
+        except OSError as err:
             if err == errno.ECHILD:
                 self.pid = None
                 return 0

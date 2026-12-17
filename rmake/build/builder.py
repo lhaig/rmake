@@ -141,7 +141,7 @@ class Builder(object):
                 signal.signal(signal.SIGTERM, self._signalHandler)
                 self.build()
                 os._exit(0)
-            except Exception, err:
+            except Exception as err:
                 self.logger.error(traceback.format_exc())
                 self.job.exceptionOccurred(err, traceback.format_exc())
                 try:
@@ -325,7 +325,7 @@ class Builder(object):
             configDict = dict((x, self.db.getConfig(jobId, x)) for x in 
                             configsNeeded)
             for oldBuildTrove, toBuild in zip(troveList,
-                                              needed.values()):
+                                              list(needed.values())):
                 oldTrove = None
                 binaries = oldBuildTrove.getBinaryTroves()
                 for troveTup in binaries:
@@ -383,7 +383,7 @@ class Builder(object):
             return
         allBinaries = {}
         troveDict = {}
-        for neededTup, matchingTrove in needed.iteritems():
+        for neededTup, matchingTrove in needed.items():
             otherPackages = [ (x, neededTup[1], neededTup[2])
                                for x in matchingTrove.getDerivedPackages() 
                             ]
@@ -399,7 +399,7 @@ class Builder(object):
                 itertools.chain(*[x.iterTroveList(strongRefs=True) for x in otherPackages ]))
             allBinaries[neededTup] = binaries
 
-        for troveTup, buildTrove in needed.iteritems():
+        for troveTup, buildTrove in needed.items():
             oldTrove = troveDict[troveTup]
             if buildTrove in needsSourceMatch:
                 sourceVersion = oldTrove.getVersion().getSourceVersion()

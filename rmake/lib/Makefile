@@ -17,12 +17,12 @@
 
 TOPDIR=../..
 python_files = *.py
-dist_files = Makefile $(python_files) osutil.c pycap.c pycompat.h
+dist_files = Makefile $(python_files) osutil.c osutil_setproctitle.c pycompat.h
 so_targets =
 ifeq ($(shell uname),Linux)
-so_targets += osutil.so pycap.so
+so_targets += osutil.so
 endif
-PY_CFLAGS = $(CFLAGS) -I/usr/include/python$(PYVER)
+PY_CFLAGS = $(CFLAGS) -I$(PYINCLUDE)
 PY_LDFLAGS = $(LDFLAGS) -shared -rdynamic
 
 all: default-all $(so_targets)
@@ -41,12 +41,11 @@ install: all pyfiles-install $(so_targets)
 	$(CC) $(PY_LDFLAGS) -o $@ $^ $(LIBS)
 
 # Source requirements (headers)
-pycapmodule.o osutil.o osutil_setproctitle.o: pycompat.h
+osutil.o osutil_setproctitle.o: pycompat.h
 
 # Modules
 osutil.so: osutil_setproctitle.o
 osutil.so: LIBS = -ldl
-pycap.so: LIBS = -lcap
 
 
 include $(TOPDIR)/Make.rules

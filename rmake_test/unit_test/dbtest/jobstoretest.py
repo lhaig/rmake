@@ -33,7 +33,7 @@ class JobStoreTest(rmakehelp.RmakeHelper):
         db.addJob(job)
         db.subscribeToJob(job)
         newJob = db.getJob(job.jobId)
-        newTrv, = newJob.troves.values()
+        newTrv, = list(newJob.troves.values())
         assert(isinstance(newTrv, imagetrove.ImageTrove))
         assert(newTrv.getProductName() == 'product')
         assert(newTrv.getImageType() == 'imageType')
@@ -42,11 +42,11 @@ class JobStoreTest(rmakehelp.RmakeHelper):
         newTrv = db.getTrove(job.jobId, *trv.getNameVersionFlavor())
         assert(newTrv.getImageBuildId() == 31)
         newJob = db.getJob(job.jobId)
-        newTrv, = newJob.troves.values()
+        newTrv, = list(newJob.troves.values())
         assert(newTrv.getImageBuildId() == 31)
 
 
         trv.setImageBuildId(32) # should automatically update
-        job.setBuildTroves(job.troves.values())
+        job.setBuildTroves(list(job.troves.values()))
         newTrv = db.getTrove(job.jobId, *trv.getNameVersionFlavor())
         assert(newTrv.getImageBuildId() == 32)

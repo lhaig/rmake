@@ -15,8 +15,8 @@
 #
 
 
-import urllib2
-import urllib
+import urllib.request, urllib.error, urllib.parse
+import urllib.request, urllib.parse, urllib.error
 
 from conary.repository.netrepos import netauth
 
@@ -48,13 +48,13 @@ No user given - check to make sure you've set rmakeUser config variable to match
             else:
                 url = self.pwCheckUrl + "/pwCheck"
             query = '%s?user=%s;password=%s' \
-                      % (url, urllib.quote(user), urllib.quote(challenge))
-            f = urllib2.urlopen(query)
+                      % (url, urllib.parse.quote(user), urllib.parse.quote(challenge))
+            f = urllib.request.urlopen(query)
             xmlResponse = f.read()
             p = netauth.PasswordCheckParser()
             p.parse(xmlResponse)
             isValid = p.validPassword()
-        except Exception, e:
+        except Exception as e:
             # FIXME: this is a very broad exception handler
             isValid = False
 

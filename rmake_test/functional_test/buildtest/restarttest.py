@@ -41,29 +41,29 @@ class RestartTest(rmakehelp.RmakeHelper):
         jobId = fixtures.addBuiltJob1(self)
         db = self.openRmakeDatabase()
         job = db.getJob(jobId)
-        logPath = job.troves.values()[0].logPath
+        logPath = list(job.troves.values())[0].logPath
         jobContext = [jobId]
         restartJob = self.getRestartJob(job)
         b = builder.Builder(self.rmakeCfg, restartJob, jobContext, db)
         b.initializeBuild()
-        trove = restartJob.iterTroves().next()
+        trove = next(restartJob.iterTroves())
         assert(trove.isPrebuilt())
         b.build()
         assert(restartJob.isBuilt())
         assert(trove.isBuilt())
-        assert(logPath == restartJob.troves.values()[0].logPath)
+        assert(logPath == list(restartJob.troves.values())[0].logPath)
 
         # update the source and make sure it needs a rebuild
         fixtures.updateBuiltJob1(self)
         restartJob = self.getRestartJob(job)
         b = builder.Builder(self.rmakeCfg, restartJob, jobContext, db)
         b.initializeBuild()
-        trove = restartJob.iterTroves().next()
+        trove = next(restartJob.iterTroves())
         assert(not trove.isPrebuilt())
         b.build()
         assert(restartJob.isBuilt())
         assert(trove.isBuilt())
-        assert(logPath != restartJob.troves.values()[0].logPath)
+        assert(logPath != list(restartJob.troves.values())[0].logPath)
 
         buildReqRun = self.addComponent('buildreq:runtime', '2', ['/buildreq'])
         buildReq = self.addCollection('buildreq', '2', [':runtime'])
@@ -74,7 +74,7 @@ class RestartTest(rmakehelp.RmakeHelper):
         restartJob2 = self.getRestartJob(restartJob)
         b = builder.Builder(self.rmakeCfg, restartJob2, jobContext, db)
         b.initializeBuild()
-        trove2 = restartJob2.iterTroves().next()
+        trove2 = next(restartJob2.iterTroves())
         assert(trove2.isPrebuilt())
         b.dh.updateBuildableTroves()
         assert(trove2.isBuildable())
@@ -92,14 +92,14 @@ class RestartTest(rmakehelp.RmakeHelper):
         db = self.openRmakeDatabase()
         b = builder.Builder(self.rmakeCfg, job, [], db)
         b.initializeBuild()
-        simpleBt = job.iterTroves().next()
+        simpleBt = next(job.iterTroves())
         simpleBt.troveBuilt([simpleColl.getNameVersionFlavor(),
                              simpleRun.getNameVersionFlavor()])
         restartJob = self.getRestartJob(job)
         jobContext = [job.jobId]
         b = builder.Builder(self.rmakeCfg, restartJob, jobContext, db)
         b.initializeBuild()
-        trove = restartJob.iterTroves().next()
+        trove = next(restartJob.iterTroves())
         assert(trove.isPrebuilt())
         assert(trove.superClassesMatch)
         fooSource = self.addComponent('foo:source=1-2',
@@ -108,7 +108,7 @@ class RestartTest(rmakehelp.RmakeHelper):
         jobContext = [job.jobId]
         b = builder.Builder(self.rmakeCfg, restartJob, jobContext, db)
         b.initializeBuild()
-        trove = restartJob.iterTroves().next()
+        trove = next(restartJob.iterTroves())
         assert(trove.isPrebuilt())
         assert(not trove.superClassesMatch)
 

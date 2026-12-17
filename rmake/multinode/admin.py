@@ -55,7 +55,7 @@ class MessageBusAdminClient(object):
 
     def _getDispatcherId(self):
         sessionDict = self.messagebus.listSessions()
-        for sessionId, class_ in sessionDict.items():
+        for sessionId, class_ in list(sessionDict.items()):
             if class_ == dispatcher.DispatcherNodeClient.sessionClass:
                 return sessionId
 

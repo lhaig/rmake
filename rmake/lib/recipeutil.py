@@ -93,10 +93,9 @@ def loadRecipe(repos, name, version, flavor, trv,
                 continue
             for flag in relevantFlags[flagSet]:
                 if flag not in flags[flagSet]:
-                    raise (RuntimeError,
-                            "Recipe %s uses Flavor %s but value not known" %(name, flag))
+                    raise RuntimeError
         if 'Arch' in relevantFlags:
-            for majarch in relevantFlags['Arch'].keys():
+            for majarch in list(relevantFlags['Arch'].keys()):
                 for subarch in relevantFlags['Arch'][majarch]:
                     if not use.Arch[majarch][subarch]:
                         #negative values for subarches are assumed
@@ -104,7 +103,7 @@ def loadRecipe(repos, name, version, flavor, trv,
                     if subarch not in flags['Arch'][majarch]:
                         log.error("arch %s.%s used but not specified" % (
                                                          majarch, subarch))
-                        raise RuntimeError, (
+                        raise RuntimeError(
                                 "arch %s.%s used but not specified" % (
                                                          majarch, subarch))
             use.resetUsed()
@@ -190,7 +189,7 @@ def getRecipeObj(repos, name, version, flavor, trv,
             recipeObj.sourceVersion = version
             recipeObj.setup()
         else:
-            raise RuntimeError, 'Unknown class type %s for recipe %s' % (recipeClass, name)
+            raise RuntimeError('Unknown class type %s for recipe %s' % (recipeClass, name))
     finally:
         util.rmtree(cfg.lookaside)
     return recipeObj, loader
@@ -247,7 +246,7 @@ def _getLoadedSpecs(loader, recipeObj):
     toParse = [(finalDict, loadedSpecs)]
     while toParse:
         specDict, unparsedSpecs = toParse.pop()
-        for troveSpec, (troveTup, recipeClass) in unparsedSpecs.items():
+        for troveSpec, (troveTup, recipeClass) in list(unparsedSpecs.items()):
             newDict = {}
             specDict[troveSpec] = (troveTup, newDict)
             toParse.append((newDict, getattr(recipeClass, '_loadedSpecs', {})))
@@ -271,7 +270,7 @@ def loadSourceTroves(job, repos, buildFlavor, troveList,
     troves = getRecipes(repos, [x.getNameVersionFlavor() for x in troveList])
     resultSet = {}
 
-    for idx, (buildTrove, trove) in enumerate(itertools.izip(troveList, troves)):
+    for idx, (buildTrove, trove) in enumerate(zip(troveList, troves)):
         n,v,f = buildTrove.getNameVersionFlavor()
         job.log('Loading %s out of %s: %s' % (count + idx + 1, total, n))
         relevantFlavor = None
@@ -305,7 +304,7 @@ def loadSourceTroves(job, repos, buildFlavor, troveList,
             result.crossRequirements = set(
                 getattr(recipeObj, 'crossRequires', []))
             resultSet[buildTrove.getNameVersionFlavor(True)] = result
-        except Exception, err:
+        except Exception as err:
             if isinstance(err, errors.RmakeError):
                 # we assume our internal errors have enough info
                 # to determine what the bug is.
@@ -359,7 +358,7 @@ def getSourceTrovesFromJob(job, troveList=None, repos=None, reposName=None):
 
         total = len(troveList)
         count = 0
-        for context, contextTroves in trovesByConfig.items():
+        for context, contextTroves in list(trovesByConfig.items()):
             buildCfg = contextTroves[0].cfg
 
             loadInstalledList = [ trovesource.TroveListTroveSource(repos, x)
@@ -441,7 +440,7 @@ class CachingSource(object):
                     continue
             toFind.append(troveTup)
         newResults = self.troveSource.findTroves(installLabelPath, toFind, *args, **kw)
-        for troveTup, troveList in newResults.iteritems():
+        for troveTup, troveList in newResults.items():
             self._cache.setdefault(troveTup, []).append((key, troveList))
         finalResults.update(newResults)
         return finalResults
@@ -470,7 +469,7 @@ class RemoveHostSource(trovesource.SearchableTroveSource):
             return self.troveSource.resolveDependencies(label, *args, **kw)
 
         suggMap = self.troveSource.resolveDependencies(None, *args, **kw)
-        for depSet, solListList in suggMap.iteritems():
+        for depSet, solListList in suggMap.items():
             newSolListList = []
             for solList in solListList:
                 newSolList = []
@@ -550,11 +549,11 @@ class RemoveHostSource(trovesource.SearchableTroveSource):
             versionMap.setdefault(version, []).append(version)
         results = trovesource.SearchableTroveSource._filterByVersionQuery(
                                                         self, versionType,
-                                                        versionMap.keys(),
+                                                        list(versionMap.keys()),
                                                         versionQuery)
         return dict((x[0],
                      list(itertools.chain(*[versionMap[y] for y in x[1]])))
-                     for x in results.items())
+                     for x in list(results.items()))
 
 
 if hasattr(loadrecipe, 'RecipeLoaderFromSourceTrove'):

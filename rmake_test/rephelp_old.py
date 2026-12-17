@@ -16,7 +16,7 @@
 
 
 #python
-import BaseHTTPServer
+import http.server
 import copy
 import errno
 import inspect
@@ -29,7 +29,7 @@ import shlex
 import signal
 import socket
 import stat
-import StringIO
+import io
 import subprocess
 import sys
 import time
@@ -171,7 +171,7 @@ class IdGen0(cook._IdGen):
     formatStr = "%s"
 
     def __call__(self, path, version, flavor):
-        if self.map.has_key(path):
+        if path in self.map:
             return self.map[path]
 
         fileid = sha1helper.md5String(self.formatStr % path)
@@ -325,11 +325,11 @@ class RepositoryServer(base_server.BaseServer):
         configValues.update(kw)
 
         f = open(configFile, "w+")
-        for item in configValues.iteritems():
-            print >> f, "%s %s" % item
+        for item in configValues.items():
+            print("%s %s" % item, file=f)
         # Multi-valued, cannot be added to a dictionary
-        for repname, reppath in self.repMap.iteritems():
-            print >> f, 'repositoryMap %s %s' %(repname, reppath)
+        for repname, reppath in self.repMap.items():
+            print('repositoryMap %s %s' %(repname, reppath), file=f)
         f.close()
 
         if conaryrc:
@@ -379,7 +379,7 @@ class ApacheServer(RepositoryServer, apache_server.ApacheServer):
         if not self.logFileObj:
             try:
                 self.logFileObj = open(self.serverRoot + '/error_log')
-            except OSError, err:
+            except OSError as err:
                 if err.errno != errno.ENOENT:
                     raise
         data = self.logFileObj.read()
@@ -468,7 +468,7 @@ class StandaloneServer(RepositoryServer):
 
         sb = os.stat(self.server)
         if not stat.S_ISREG(sb.st_mode) or not os.access(self.server, os.X_OK):
-            print "bad server path: %s" % self.server
+            print("bad server path: %s" % self.server)
             sys.exit(1)
 
         if self.serverFilePath is None:
@@ -484,7 +484,7 @@ class StandaloneServer(RepositoryServer):
                 os.dup2(log, 1)
                 os.dup2(log, 2)
                 os.close(log)
-                print "starting server"
+                print("starting server")
                 sys.stdout.flush()
                 serverrc = os.path.join(self.reposDir, 'serverrc')
                 conaryrc = os.path.join(self.reposDir, 'conaryrc')
@@ -574,7 +574,7 @@ class ProxyServerOverrides:
         kw.pop('conaryrc', False)
 
         if self.proxies:
-            for k, v in self.proxies.items():
+            for k, v in list(self.proxies.items()):
                 if v.startswith('conary'):
                     configValues["conaryProxy " + k] = "http" + v[6:]
                 else:
@@ -587,12 +587,12 @@ class ProxyServerOverrides:
             self.writeSSLRepoConfig(configValues)
 
         f = open(configFile, "w+")
-        for item in configValues.iteritems():
-            print >> f, "%s %s" % item
+        for item in configValues.items():
+            print("%s %s" % item, file=f)
         for ent in self.entitlements:
-            print >> f, "entitlement %s %s" % ent
+            print("entitlement %s %s" % ent, file=f)
         for user in self.users:
-            print >> f, "user %s %s %s" % user
+            print("user %s %s %s" % user, file=f)
 
         f.close()
 
@@ -786,8 +786,8 @@ class ServerCache:
                 proxyClass = ApacheProxyServer
                 proxyPath = server
             else:
-                raise ValueError, "Unknown setting for CONARY_PROXY '%s'" % \
-                        conaryProxyType
+                raise ValueError("Unknown setting for CONARY_PROXY '%s'" % \
+                        conaryProxyType)
         else:
             proxyClass = None
             proxyPath = None
@@ -933,7 +933,7 @@ class RepositoryHelper(testhelp.TestCase):
 
         self.cfg.root = self.rootDir
         self.cfg.lookaside = self.cacheDir
-        os.umask(0022)
+        os.umask(0o022)
 
         # set up the flavor based on the defaults in use
         self.initializeFlavor()
@@ -1013,9 +1013,9 @@ class RepositoryHelper(testhelp.TestCase):
         trove.TROVE_VERSION_1_1 = self.origTroveVersion[1]
         self.logFilter.clear()
         # restore the environment
-        for key in os.environ.keys():
+        for key in list(os.environ.keys()):
             del os.environ[key]
-        for key, value in self.origEnv.iteritems():
+        for key, value in self.origEnv.items():
             os.environ[key] = value
         if hasattr(self, 'cfg'):
             del self.cfg
@@ -1057,8 +1057,8 @@ class RepositoryHelper(testhelp.TestCase):
 
     def printRepMap(self):
         rmap = self.servers.getMap()
-        for name, url in rmap.items():
-            print 'repositoryMap %s %s' %(name, url)
+        for name, url in list(rmap.items()):
+            print('repositoryMap %s %s' %(name, url))
 
     def openDatabase(self, root=None):
         if root is None:
@@ -1175,21 +1175,21 @@ class RepositoryHelper(testhelp.TestCase):
         # to come up
         try:
             sock_utils.tryConnect('localhost', server.port)
-        except socket.error, e:
+        except socket.error as e:
             msg = 'unable to open networked repository: %s' %str(e)
-            print >> sys.stderr, msg
-            print >> sys.stderr, 'server log follows:'
-            print >> sys.stderr, '-------------------'
+            print(msg, file=sys.stderr)
+            print('server log follows:', file=sys.stderr)
+            print('-------------------', file=sys.stderr)
             f = open(server.serverLog, 'r')
-            print >> sys.stderr, f.read()
+            print(f.read(), file=sys.stderr)
             f.close()
             try:
                 # We failed to connect. Try to stop the server,
                 # hopefully that unblocks the next test
                 self.stopRepository(serverIdx)
-            except Exception, e:
-                print traceback.format_exc()
-                print 'failed to stop server: %s: %s' % (e.__class__.__name__, e)
+            except Exception as e:
+                print(traceback.format_exc())
+                print('failed to stop server: %s: %s' % (e.__class__.__name__, e))
             raise RuntimeError(msg)
 
         if self.proxy:
@@ -1255,7 +1255,7 @@ class RepositoryHelper(testhelp.TestCase):
 
     def markRemovedCmd(self, trvSpec):
         oldStdin = sys.stdin
-        sys.stdin = StringIO.StringIO("Y\n")
+        sys.stdin = io.StringIO("Y\n")
         try:
             self.discardOutput(cvccmd.sourceCommand, self.cfg,
                                [ 'markremoved', trvSpec ], {} )
@@ -1264,7 +1264,7 @@ class RepositoryHelper(testhelp.TestCase):
 
     def markRemoved(self, trvSpec, repos = None):
         oldStdin = sys.stdin
-        sys.stdin = StringIO.StringIO("Y\n")
+        sys.stdin = io.StringIO("Y\n")
         if not repos:
             repos = self.openRepository()
         try:
@@ -1531,7 +1531,7 @@ class RepositoryHelper(testhelp.TestCase):
         if os.path.exists(self.workDir):
             util.rmtree(self.workDir)
         if os.path.exists(self.workDir):
-            raise IOError, '%s exists but must not!' %self.workDir
+            raise IOError('%s exists but must not!' %self.workDir)
         util.mkdirChain(self.workDir)
 
     def resetRoot(self):
@@ -1703,10 +1703,10 @@ class RepositoryHelper(testhelp.TestCase):
                                           deps.DEP_MERGE_TYPE_DROP_CONFLICTS)
 
         if not hasWeakRefs:
-            collList = [ x for x in fullList.iteritems() if trove.troveIsCollection(x[0][0])]
+            collList = [ x for x in fullList.items() if trove.troveIsCollection(x[0][0])]
             troves = repos.getTroves([x[0] for x in collList], withFiles=False)
 
-            for (troveTup, (byDefault, _)), trv in itertools.izip(collList,
+            for (troveTup, (byDefault, _)), trv in zip(collList,
                                                                   troves):
                 for childInfo in trv.iterTroveList(strongRefs=True,
                                                    weakRefs=True):
@@ -1753,7 +1753,7 @@ class RepositoryHelper(testhelp.TestCase):
 
         coll.setIsCollection(True)
         coll.setSize(0)         # None is widely used as a shortcut
-        for info, (byDefault, weakRef) in fullList.iteritems():
+        for info, (byDefault, weakRef) in fullList.items():
             coll.addTrove(*info, **dict(byDefault=byDefault, weakRef=weakRef))
         if not sourceName:
             sourceName = name + ':source'
@@ -2190,7 +2190,7 @@ class RepositoryHelper(testhelp.TestCase):
         f.close()
 
         fl = []
-        for path, mode, flags, linksTo, fileColor, rdev in itertools.izip(
+        for path, mode, flags, linksTo, fileColor, rdev in zip(
                         h[rpmhelper.OLDFILENAMES],
                         h[rpmhelper.FILEMODES], h[rpmhelper.FILEFLAGS],
                         h[rpmhelper.FILELINKTOS],
@@ -2308,7 +2308,7 @@ class RepositoryHelper(testhelp.TestCase):
 
     def createMetadataItem(self, **kw):
         mi = trove.MetadataItem()
-        for key, value in kw.items():
+        for key, value in list(kw.items()):
             if isinstance(value, (list, tuple)):
                 for val in value:
                     getattr(mi, key).set(val)
@@ -2345,12 +2345,12 @@ class RepositoryHelper(testhelp.TestCase):
                 self.fail("contents incorrect for %s" % path)
             assert(other == contents)
         if perms is not None:
-            assert(os.stat(path)[stat.ST_MODE] & 0777 == perms)
+            assert(os.stat(path)[stat.ST_MODE] & 0o777 == perms)
 
     def verifyNoFile(self, file):
         try:
             f = open(file, "r")
-        except IOError, err:
+        except IOError as err:
             if err.errno == 2:
                 return
             else:
@@ -2380,12 +2380,12 @@ class RepositoryHelper(testhelp.TestCase):
         for n in ideal: dict[n] = 1
 
         for n in actual:
-            if dict.has_key(n):
+            if n in dict:
                 del dict[n]
             else:
                 self.fail("unexpected file %s" % n)
         if dict:
-            self.fail("files missing %s" % " ".join(dict.keys()))
+            self.fail("files missing %s" % " ".join(list(dict.keys())))
 
         assert(not dict)
 
@@ -2403,13 +2403,13 @@ class RepositoryHelper(testhelp.TestCase):
                 if fullPath == "/var/log/conary": continue
 
                 if fullPath.startswith("/var/lib/conarydb/"): continue
-                if paths.has_key(fullPath):
+                if fullPath in paths:
                     del paths[fullPath]
                 else:
                     self.fail("unexpected file %s" % fullPath)
 
         if paths:
-            self.fail("files missing %s" % " ".join(paths.keys()))
+            self.fail("files missing %s" % " ".join(list(paths.keys())))
 
     def cookItem(self, *args, **kw):
         return self.discardOutput(cook.cookItem, *args, **kw)
@@ -2642,13 +2642,13 @@ class RepositoryHelper(testhelp.TestCase):
                                        **k)
                 finally:
                     sys.argv = oldSysArgv
-            except conaryclient.DependencyFailure, msg:
+            except conaryclient.DependencyFailure as msg:
                 if raiseError:
                     raise
-                print msg
-            except errors.InternalConaryError, err:
+                print(msg)
+            except errors.InternalConaryError as err:
                 raise
-            except errors.ConaryError, msg:
+            except errors.ConaryError as msg:
                 if raiseError:
                     raise
                 log.error(msg)
@@ -2686,13 +2686,13 @@ class RepositoryHelper(testhelp.TestCase):
                 finally:
                     updJob.close()
                     cl.close()
-            except conaryclient.DependencyFailure, msg:
+            except conaryclient.DependencyFailure as msg:
                 if raiseError:
                     raise
-                print msg
-            except errors.InternalConaryError, err:
+                print(msg)
+            except errors.InternalConaryError as err:
                 raise
-            except errors.ConaryError, err:
+            except errors.ConaryError as err:
                 if raiseError:
                     raise
                 log.error(err)
@@ -2772,9 +2772,9 @@ class RepositoryHelper(testhelp.TestCase):
                                    updateByDefault = False, test = test,
                                    recurse=recurse, callback=callback,
                                    skipCapsuleOps = skipCapsuleOps)
-        except conaryclient.DependencyFailure, msg:
-            print msg
-        except errors.ClientError, msg:
+        except conaryclient.DependencyFailure as msg:
+            print(msg)
+        except errors.ClientError as msg:
             log.error(msg)
         db.close()
 
@@ -2863,7 +2863,7 @@ class RepositoryHelper(testhelp.TestCase):
 
         recipe = loader.getRecipe()
 
-        for name in vars.iterkeys():
+        for name in vars.keys():
             setattr(recipe, name, vars[name])
 
         level = log.getVerbosity()
@@ -2894,7 +2894,7 @@ class RepositoryHelper(testhelp.TestCase):
     def overrideBuildFlavor(self, flavorStr):
         flavor = deps.parseFlavor(flavorStr)
         if flavor is None:
-            raise RuntimeError, 'Invalid flavor %s' % flavorStr
+            raise RuntimeError('Invalid flavor %s' % flavorStr)
         buildFlavor = self.cfg.buildFlavor.copy()
         if (deps.DEP_CLASS_IS in flavor.getDepClasses() and
             deps.DEP_CLASS_IS in buildFlavor.getDepClasses()):
@@ -2962,7 +2962,7 @@ class RepositoryHelper(testhelp.TestCase):
         sections = []
         sectionNum = None
 
-        for line in open(rootDir + os.path.sep + self.cfg.logFile[0]).xreadlines():
+        for line in open(rootDir + os.path.sep + self.cfg.logFile[0]):
             # strip off the timestamps and any extra whitespace
             line = line[line.index(']') + 1 :].strip()
 
@@ -3115,7 +3115,7 @@ class RepositoryHelper(testhelp.TestCase):
                     else:
                         raise RuntimeError('failed to find job for %s.  Jobs: %s' % (n, jobList))
                 if len(troveList) > 1:
-                    raise RuntimeError, (
+                    raise RuntimeError(
                         '(%s,%s,%s) matched multiple erased troves' \
                         % (n, oldInfo[0], oldInfo[1]))
                 oldVer, oldFla = troveList[0][1:]
@@ -3127,7 +3127,7 @@ class RepositoryHelper(testhelp.TestCase):
                     raise RuntimeError('failed to find install for %s.  Jobs involving %s found: %s' % (jobStr, n, [x for x in jobList if x[0] == n]))
 
                 if len(troveList) > 1:
-                    raise RuntimeError, (
+                    raise RuntimeError(
                         '(%s,%s,%s) matched multiple installed troves' \
                         % (n, newInfo[0], newInfo[1]))
                 newVer, newFla = troveList[0][1:]
@@ -3159,7 +3159,7 @@ class RepositoryHelper(testhelp.TestCase):
                                                               jobStr))
 
         if exactMatch and jobList:
-            raise RuntimeError, 'update performed extra jobs %s' % (jobList,)
+            raise RuntimeError('update performed extra jobs %s' % (jobList,))
 
     def getSearchSource(self):
         return searchsource.NetworkSearchSource(self.openRepository(),
@@ -3193,7 +3193,7 @@ class RepositoryHelper(testhelp.TestCase):
                     assert arg == expectedArg, \
                            "%s != %s" % (repr(arg), repr(expectedArg))
 
-            for key, expectedVal in expectedKw.iteritems():
+            for key, expectedVal in expectedKw.items():
                 val = kw.pop(key)
                 if isinstance(expectedVal, _NoneArg):
                     assert val is None, \
@@ -3217,7 +3217,7 @@ class RepositoryHelper(testhelp.TestCase):
             for arg in args:
                 if isinstance(arg, cfgmod.ConfigFile):
                     found = True
-                    for cfgKey, cfgValue in cfgValues.iteritems():
+                    for cfgKey, cfgValue in cfgValues.items():
                         assert arg[cfgKey] == cfgValue, \
                                "%s: %s != %s" % (
                                     cfgKey, repr(arg[cfgKey]), repr(cfgValue))
@@ -3294,9 +3294,9 @@ class RepositoryHelper(testhelp.TestCase):
         troveSpecs = [cmdline.parseTroveSpec(x) for x in troveSpecs ]
         results = repos.findTroves(self.cfg.installLabelPath,
                                    troveSpecs, self.cfg.flavor)
-        troveTupList = list(itertools.chain(*results.values()))
+        troveTupList = list(itertools.chain(*list(results.values())))
         troves = repos.getTroves(troveTupList, **kw)
-        troves = dict(itertools.izip(troveTupList, troves))
+        troves = dict(zip(troveTupList, troves))
 
         finalResult = []
         for troveSpec in troveSpecs:
@@ -3592,7 +3592,7 @@ visible_hostname localhost.localdomain
                 os.kill(self.pid, 15)
                 time.sleep(1)
                 os.kill(self.pid, 9)
-            except OSError, e:
+            except OSError as e:
                 if e.errno != 3: # No such process
                     raise
             if os.path.exists(self.pidFile):
@@ -3654,7 +3654,7 @@ class HTTPServerController(base_server.BaseServer):
                     ctx.load_cert_chain(sslCert, sslKey)
                     args = (ctx,)
                 else:
-                    klass = BaseHTTPServer.HTTPServer
+                    klass = http.server.HTTPServer
                     args = ()
                 # Sorry for modifying a stdlib class, but this is in a dead-end
                 # forked process after all! Need to bind to "IPv6 all" so that
@@ -3687,7 +3687,7 @@ class HTTPServerController(base_server.BaseServer):
             os.kill(self.childPid, sendsig)
             try:
                 pid = os.waitpid(self.childPid, os.WNOHANG)[0]
-            except OSError, err:
+            except OSError as err:
                 if err.errno == errno.EINTR:
                     # Interrupted.
                     continue

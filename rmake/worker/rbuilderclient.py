@@ -16,13 +16,13 @@
 
 
 import os
-import urlparse
-import xmlrpclib
+import urllib.parse
+import xmlrpc.client
 
 
 class RbuilderClient(object):
     def __init__(self, rbuilderUrl, user, pw):
-        scheme, netloc, path, query, fragment = urlparse.urlsplit(rbuilderUrl)
+        scheme, netloc, path, query, fragment = urllib.parse.urlsplit(rbuilderUrl)
 
         path = os.path.join(path, 'xmlrpc-private')
         netloc = netloc.rsplit('@', 1)[-1]
@@ -30,8 +30,8 @@ class RbuilderClient(object):
 
         # The query and fragment are not useful to XMLRPC, so null
         # those out.
-        rbuilderUrl = urlparse.urlunsplit((scheme, netloc, path, '', ''))
-        self.server = xmlrpclib.ServerProxy(rbuilderUrl)
+        rbuilderUrl = urllib.parse.urlunsplit((scheme, netloc, path, '', ''))
+        self.server = xmlrpc.client.ServerProxy(rbuilderUrl)
 
     def getBuild(self, buildId):
         error, result = self.server.getBuild(buildId)

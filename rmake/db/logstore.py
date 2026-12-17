@@ -43,7 +43,7 @@ class LogStore(object):
         return os.path.join(self.top, logHash[:2], logHash[2:4], logHash[4:])
 
     def getLogAuth(self, logHash):
-        return hmac.new(self.logKey, logHash, hashlib.sha1).hexdigest()
+        return hmac.new(self.logKey, logHash.encode('ascii'), hashlib.sha1).hexdigest()
 
     def openForWriting(self, logHash):
         path = self._hashToPath(logHash)
@@ -61,7 +61,7 @@ class LogStore(object):
             raise KeyError
         path = self._hashToPath(logHash)
         try:
-            return open(path)
+            return open(path, 'rb')
         except IOError as err:
             if err.args[0] != errno.ENOENT:
                 raise
@@ -91,7 +91,7 @@ class CompressedLogWriter(object):
 
     def __init__(self, path):
         self.path = path
-        self.f_plain = open(path, 'a', buffering=0)
+        self.f_plain = open(path, 'ab', buffering=0)
         if os.path.exists(path + '.gz'
                 ) and not os.fstat(self.f_plain.fileno()).st_size:
             # The compressed log exists already, but the plain log was removed.
@@ -99,7 +99,7 @@ class CompressedLogWriter(object):
             f_gz = gzip.GzipFile(path + '.gz', 'r')
             util.copyfileobj(f_gz, self.f_plain)
             f_gz.close()
-        self.f_gz = gzip.GzipFile(path + '.gz', 'a')
+        self.f_gz = gzip.GzipFile(path + '.gz', 'ab')
 
     def write(self, data):
         self.f_plain.write(data)

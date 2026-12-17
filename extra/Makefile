@@ -61,7 +61,7 @@ install-client:
 
 $(generated_files) : % : %.in $(TOPDIR)/Make.defs $(TOPDIR)/Makefile
 	$(SED) -e 's^@rmakepath@^$(rmakepath)^g' \
-	    -e 's^@conarypath@^$(libdir)/python2.4/site-packages/conary^g'  \
+	    -e 's^@conarypath@^$(libdir)/python$(PYVER)/site-packages/conary^g'  \
 	    -e 's^@version@^$(VERSION)^g' \
 	    -e 's^@bindir@^$(bindir)^g' \
 	    -e 's^@sbindir@^$(sbindir)^g' \

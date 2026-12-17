@@ -33,7 +33,7 @@ class LogFile(object):
         self.redirected = False
         if isinstance(pathOrLogData, (list, tuple)):
             self.logToPort(*pathOrLogData)
-        elif isinstance(pathOrLogData, basestring):
+        elif isinstance(pathOrLogData, str):
             self.open(pathOrLogData)
         else:
             raise TypeError
@@ -68,9 +68,9 @@ class LogFile(object):
         s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         s.connect((host, port))
         if key:
-            s.send(key + '\n')
+            s.sendall(key.encode('utf-8') + b'\n')
             status = s.recv(3)
-            if status != 'OK\n':
+            if status != b'OK\n':
                 raise errors.ServerError("Could not connect to socket")
         self.sock = s
         self.file_out = os.fdopen(s.fileno(), 'w', 1)

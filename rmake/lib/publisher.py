@@ -43,7 +43,7 @@ class Publisher(object):
         toEmit = self._toEmit
         self._toEmit = {}
         try:
-            for fn, (isDispatcher, eventList) in toEmit.iteritems():
+            for fn, (isDispatcher, eventList) in toEmit.items():
                 if not isDispatcher:
                     for event, data in eventList:
                         fn(*data)
