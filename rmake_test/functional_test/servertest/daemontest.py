@@ -18,6 +18,7 @@
 import os
 import re
 import shutil
+import time
 from conary.lib import util
 from testrunner import testhelp
 from testutils import mock

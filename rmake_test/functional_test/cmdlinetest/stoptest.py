@@ -33,6 +33,7 @@ import sys
 import time
 
 
+from testrunner import testhelp
 from conary_test import recipes
 from rmake_test import rmakehelp
 
@@ -40,7 +41,7 @@ from rmake import errors
 
 class StopTest(rmakehelp.RmakeHelper):
     def testStopJobs(self):
-        raise testsuite.SkipTestException
+        raise testhelp.SkipTestException
         trv = self.addComponent('testcase:source', '1.0-1', '',
                                 [('testcase.recipe', """\
 class TestRecipe(PackageRecipe):

@@ -23,6 +23,7 @@ import os
 import re
 import shutil
 import signal
+import sys
 import tempfile
 import time
 import traceback
@@ -74,32 +75,70 @@ class SimpleRecipe(PackageRecipe):
         r.Run('sleep 100000')
 """
 
+# Linux capability numbers (linux/capability.h)
+CAP_SYS_CHROOT = 18
+CAP_SYS_ADMIN = 21
+_CHROOT_CAPS = (('CAP_SYS_ADMIN', CAP_SYS_ADMIN),
+                ('CAP_SYS_CHROOT', CAP_SYS_CHROOT))
+
+
+def _effectiveCapabilities(statusPath='/proc/self/status'):
+    """Return the CapEff bit mask of this process (0 if it cannot be read)."""
+    try:
+        with open(statusPath) as f:
+            for line in f:
+                if line.startswith('CapEff:'):
+                    return int(line.split()[1], 16)
+    except OSError:
+        pass
+    return 0
+
+
+def requireChrootPrivileges(statusPath='/proc/self/status'):
+    """Skip the test unless chroothelper can mount and chroot.
+
+    The in-tree chroothelper is not setuid, so it runs with this process's
+    capabilities: it needs CAP_SYS_ADMIN (mount) and CAP_SYS_CHROOT. Call it
+    upfront in tests that run chroothelper; tests on the fake root must not.
+    """
+    caps = _effectiveCapabilities(statusPath)
+    missing = [name for name, bit in _CHROOT_CAPS if not caps & (1 << bit)]
+    if missing:
+        raise testhelp.SkipTestException(
+            'needs %s for chroothelper (mount and chroot); run as root with '
+            'the rMake devenv entry point' % ' and '.join(missing))
+
+
 class NoIPPasswordHttpRequests(PasswordHttpRequests):
     allowNoIp = True
 
 class _rMakeDatabase(sqlharness.RepositoryDatabase):
 
-    def createUsers(self):
-        auth = self._getNetAuth()
-        self.createUser(auth, 'rmake', 'rmake', admin = True, write = True)
-        self.createUser(auth, 'anonymous', 'anonymous', admin = False, write = False)
+    @staticmethod
+    def _addTestUser(db):
+        """The users rMake's internal repository is configured with."""
+        from conary.repository.netrepos import netauth
+        from conary.server import schema
+        schema.setupTempTables(db)
+        auth = netauth.NetworkAuthorization(db, [])
+        for user, admin, write in (('rmake', True, True),
+                                   ('anonymous', False, False)):
+            auth.addRole(user)
+            auth.addUser(user, user)
+            auth.addRoleMember(user, user)
+            auth.addAcl(user, None, None, write=write)
+            if admin:
+                auth.setAdmin(user, True)
+        db.commit()
 
 def rMakeDatabase(path):
-    dir, baseName =  os.path.dirname(path), os.path.basename(path)
-    return rMakeSqliteServer(dir).getDB(name=baseName)
+    util.mkdirChain(os.path.dirname(path))
+    repodb = _rMakeDatabase(path)
+    # make sure to create the file, with the schema and users
+    repodb.reset()
+    repodb.stop()
+    return repodb
 
-class rMakeSqliteServer(sqlharness.SqliteServer):
-    def createDB(self, name):
-        sqlharness.BaseSQLServer.createDB(self, name)
-        repodb = _rMakeDatabase(self, name)
-        # make sure to create the file
-        db = repodb.connect()
-        db.transaction()
-        db.commit()
-        repodb.stop()
-        return repodb
-
-        
 
 _proxy = None
 
@@ -453,6 +492,11 @@ class RmakeHelper(rephelp.RepositoryHelper, PluginTest):
                 died = 'Server died with signal %s' % os.WTERMSIG(status)
         if died:
             self.rmakeServerPid = None
+            try:
+                with open(self.rmakeCfg.logDir + '/rmake-out.log') as f:
+                    died += '\nrmake-out.log:\n' + f.read()[-3000:]
+            except OSError:
+                pass
             raise RuntimeError(died)
 
     def startMessageBus(self):
@@ -549,6 +593,10 @@ class RmakeHelper(rephelp.RepositoryHelper, PluginTest):
                 signal.signal(signal.SIGINT, rmakeServer._signalHandler)
                 rmakeServer.serve_forever()
                 os._exit(0)
+            except BaseException:
+                # stderr is the rmake-out.log redirected above
+                traceback.print_exc()
+                sys.stderr.flush()
             finally:
                 os._exit(1)
 

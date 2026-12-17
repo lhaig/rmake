@@ -18,6 +18,7 @@
 import sys
 import time
 
+from testrunner import testhelp
 from rmake_test import rmakehelp
 
 from conary.deps import deps
@@ -119,7 +120,7 @@ class CookTest(rmakehelp.RmakeHelper):
         assert(test1.getBuildRequirements() == [foo.getNameVersionFlavor()])
 
     def test_cookTrove(self):
-        raise testsuite.SkipTestException('This messes with the environment of the testsuite, resetting CONARY_PATH')
+        raise testhelp.SkipTestException('This messes with the environment of the testsuite, resetting CONARY_PATH')
         repos = self.openRepository()
         self.makeSourceTrove('test1', test1Recipe)
         troveTup = repos.findTrove(self.cfg.buildLabel, ('test1:source', None, None), None)[0]

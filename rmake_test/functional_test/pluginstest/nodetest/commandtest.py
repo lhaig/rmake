@@ -20,7 +20,6 @@ Tests multinode commands
 """
 from testutils import mock
 
-import new
 import time
 
 from rmake_test import rmakehelp

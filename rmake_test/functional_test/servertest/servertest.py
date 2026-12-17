@@ -17,6 +17,7 @@
 
 import time
 
+from testrunner import testhelp
 from rmake_test import rmakehelp
 
 from conary.lib import util
@@ -53,7 +54,7 @@ class ServerTest(rmakehelp.RmakeHelper):
         db = self.openRmakeDatabase()
         job = db.getJob(jobId)
         if job.isBuilding():
-            raise testsuite.SkipTestException('Race condition in test')
+            raise testhelp.SkipTestException('Race condition in test')
         self.assertEqual(job.getStateName(), 'Failed')
         for buildTrove in job.iterTroves():
             assert(buildTrove.isFailed())

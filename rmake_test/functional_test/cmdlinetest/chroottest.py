@@ -27,6 +27,7 @@ import sys
 import time
 
 
+from testrunner import testhelp
 from conary_test import recipes
 from rmake_test import rmakehelp
 
@@ -41,6 +42,7 @@ def _readIfReady(fd):
 class ChrootTest(rmakehelp.RmakeHelper):
 
     def testChrootManagement(self):
+        rmakehelp.requireChrootPrivileges()
         self.openRmakeRepository()
         client = self.startRmakeServer()
         helper = self.getRmakeHelper(client.uri)
@@ -82,6 +84,7 @@ class ChrootTest(rmakehelp.RmakeHelper):
         assert(not os.path.exists(archivedPath))
 
     def testChrootManagementMultinode(self):
+        rmakehelp.requireChrootPrivileges()
         def _getChroot(helper):
             data = helper.listChroots()
             started = time.time()
@@ -164,6 +167,7 @@ class ChrootTest(rmakehelp.RmakeHelper):
             os.close(master_fd)
 
     def testDeleteAllChrootsMultinode(self):
+        rmakehelp.requireChrootPrivileges()
         self.openRmakeRepository()
         client = self.startRmakeServer(multinode=True)
         return
@@ -187,6 +191,7 @@ class ChrootTest(rmakehelp.RmakeHelper):
         assert(not helper.listChroots())
 
     def testChrootSession(self):
+        rmakehelp.requireChrootPrivileges()
         # NOTE: This test is prone to race conditions. The chroot
         # process will occasionally quit right away, probably due to
         # a (hidden) error.
@@ -224,7 +229,7 @@ class ChrootTest(rmakehelp.RmakeHelper):
                 except OSError as err:
                     if err.errno == errno.EIO:
                         os.waitpid(pid, 0)
-                        raise testsuite.SkipTestException(
+                        raise testhelp.SkipTestException(
                                 "testChrootSession failed yet again")
                     raise
                 count += 1

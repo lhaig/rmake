@@ -32,7 +32,3 @@ class TestBuildJob(rmakehelp.RmakeHelper):
         assert(list(job.getSpecialTroves()) == [foo])
 
 
-    
-
-if __name__ == '__main__':
-    testsetup.main()

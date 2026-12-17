@@ -21,7 +21,6 @@ import copy
 import errno
 import inspect
 import itertools
-import new
 import os
 import re
 import shutil
@@ -34,9 +33,7 @@ import subprocess
 import sys
 import time
 import traceback
-import testsuite
 
-from M2Crypto import SSL
 
 #conary
 from conary.cmds import branch
@@ -70,11 +67,11 @@ from conary.repository import errors as repo_errors
 from conary.repository import netclient, changeset, filecontents, trovesource
 from conary.repository import searchsource
 from conary.server  import server as cny_server
-from conary.server.server import SecureHTTPServer
+from conary.server.server import SecureHTTPServer, makeServerContext
 #test
 from testrunner import testhelp
 from testrunner.testcase import safe_repr
-from testutils import apache_server, base_server, os_utils, sock_utils
+from testutils import base_server, os_utils, sock_utils
 from testutils import sqlharness
 from conary_test import recipes
 from conary_test import resources
@@ -91,13 +88,8 @@ _File = filetypes._File
 server_path = os.path.abspath(cny_server.__file__).replace('.pyc', '.py')
 
 def _isIndividual():
-# Make it compatible with testsuites that are not class-based yet
-    individual = getattr(testsuite, '_individual', None)
-    if individual is None:
-        individual = getattr(testsuite, 'Suite').individual
-    global _individual
-    _individual = individual
-    return individual
+    # The old runner's single-test mode does not exist under pytest.
+    return False
 
 class Symlink(filetypes.Symlink):
     pass
@@ -283,6 +275,10 @@ class RepositoryServer(base_server.BaseServer):
         self.commitAction = commitAction
         self.needsReset = True
 
+    def initPort(self):
+        # was provided by testutils.base_server before the harness rebuild
+        self.port = testhelp.findPorts(num = 1)[0]
+
     def writeServerConfigFile(self, configFile, **kw):
         conaryrc = kw.pop('conaryrc', None)
 
@@ -346,98 +342,6 @@ class RepositoryServer(base_server.BaseServer):
         configValues['sslCert'] = self.sslCert
         configValues['sslKey'] = self.sslKey
 
-class ApacheServer(RepositoryServer, apache_server.ApacheServer):
-    def __init__(self, *args, **kwargs):
-        self.useCache = kwargs.pop('useCache', False)
-        RepositoryServer.__init__(self, *args, **kwargs)
-        apache_server.ApacheServer.__init__(self, topDir=self.reposDir)
-        self.logFileObj = None
-
-    def getServerDir(self):
-        return resources.get_path('conary_test', 'server')
-
-    def getPythonHandler(self):
-        return 'conary.server.apachehooks'
-
-    def _createAppConfig(self):
-        configValues = {
-            'tmpDir'    : self.tmpDir,
-            'traceLog'  : '3 ' + self.traceLog,
-            'authCacheTimeout': self.authTimeout or 0,
-        }
-        if self.useCache:
-            configValues['changesetCacheDir'] = \
-                    os.path.join(self.serverRoot, 'cscache')
-            self.cache = ContentStore(configValues['changesetCacheDir'])
-            if self.authTimeout is None:
-                configValues['authCacheTimeout'] = 2
-
-        self.writeServerConfigFile(os.path.join(self.serverRoot, 'test.cnr'),
-                                   **configValues)
-
-    def reset(self):
-        if not self.logFileObj:
-            try:
-                self.logFileObj = open(self.serverRoot + '/error_log')
-            except OSError as err:
-                if err.errno != errno.ENOENT:
-                    raise
-        data = self.logFileObj.read()
-        if 'Traceback (most recent call last)' in data:
-            sys.stderr.write("Contents of error_log after test:\n" + data)
-            sys.stderr.flush()
-
-        # this is a bad hack to clear the cache
-        csCachePath = os.path.join(self.serverRoot, 'cscache')
-        if os.path.exists(csCachePath):
-            shutil.rmtree(csCachePath)
-        os.mkdir(csCachePath)
-
-        super(ApacheServer, self).reset()
-
-    def _startAppSpecificTasks(self, resetDir = True):
-        if resetDir:
-            if os.path.exists(self.reposDir):
-                shutil.rmtree(self.reposDir)
-            os.mkdir(self.reposDir)
-            self.createConfig()
-        if self.reposDB:
-            self.reposDB.reset()
-
-    def _stopAppSpecificTasks(self):
-        if self.reposDB:
-            self.reposDB._reset()
-            self.reposDB.stop()
-
-    def getServerConfigPath(self):
-        return os.path.join(self.serverRoot, 'test.cnr')
-
-
-class ApacheServerWithCache(ApacheServer):
-    def __init__(self, *args, **kwargs):
-        kwargs['useCache'] = True
-        ApacheServer.__init__(self, *args, **kwargs)
-
-class ApacheSSLServer(ApacheServer, apache_server.ApacheSSLMixin):
-    sslEnabled = True
-    sslOnly = True
-
-    def initPort(self):
-        return apache_server.ApacheSSLMixin.initPort(self)
-
-    def createConfig(self):
-        ApacheServer.createConfig(self)
-        return apache_server.ApacheSSLMixin.createConfig(self)
-
-    def writeSSLRepoConfig(self, configValues):
-        # No need to add anything in the repository's config
-        pass
-
-class ApacheSSLServerWithCache(ApacheSSLServer, ApacheServerWithCache):
-    def __init__(self, *args, **kwargs):
-        kwargs['useCache'] = True
-        ApacheSSLServer.__init__(self, *args, **kwargs)
-
 class StandaloneServer(RepositoryServer):
     sslEnabled = True
     def __init__(self, *args, **kwargs):
@@ -493,7 +397,7 @@ class StandaloneServer(RepositoryServer):
                 args = (sys.executable, self.server, '--config-file', serverrc)
                 #if self.reposDB:
                 #    self.reposDB.stop()
-                os_utils.osExec(args)
+                os.execv(args[0], list(args))
             except:
                 traceback.print_exc()
                 os._exit(70)
@@ -640,27 +544,6 @@ class StandaloneSSLProxyServer(ProxyServerOverrides, StandaloneServer):
         StandaloneServer.__init__(self, *args, **kwargs)
 
 
-class ApacheProxyServer(ProxyServerOverrides, ApacheServer):
-
-    def __init__(self, *args, **kwargs):
-        entitlements = kwargs.pop('entitlements', [])
-        users = kwargs.pop('users', [])
-        capsuleServerUrl = kwargs.pop('capsuleServerUrl', None)
-        cacheTimeout = kwargs.pop('cacheTimeout', None)
-        cacheLocation = kwargs.pop('cacheLocation', None)
-        ProxyServerOverrides.__init__(self, entitlements, users,
-            capsuleServerUrl, cacheTimeout, cacheLocation)
-        ApacheServer.__init__(self, *args, **kwargs)
-
-class ApacheSSLProxyServer(ProxyServerOverrides, ApacheSSLServer):
-    def __init__(self, *args, **kwargs):
-        entitlements = kwargs.pop('entitlements', [])
-        users = kwargs.pop('users', [])
-        capsuleServerUrl = kwargs.pop('capsuleServerUrl', None)
-        ProxyServerOverrides.__init__(self, entitlements, users,
-            capsuleServerUrl)
-        ApacheSSLServer.__init__(self, *args, **kwargs)
-
 class ServerCache:
     serverType = ''
 
@@ -746,26 +629,7 @@ class ServerCache:
         if server is None:
             server = server_path
 
-        if useSSL and server.startswith('apache') and 'ssl' not in server:
-            server = 'apachessl' + server[6:]
-
-        srvClassMap = [
-            ('apache', ApacheServer),
-            ('apachecached', ApacheServerWithCache),
-            ('apachessl', ApacheSSLServer),
-            ('apachesslcached', ApacheSSLServerWithCache),
-        ]
         serverDir = serverClass = None
-        for srvName, srvClass in srvClassMap:
-            if server == srvName:
-                serverDir = resources.get_path('conary', 'server')
-                serverClass = srvClass
-                break
-            if server.startswith(srvName + ':'):
-                server = serverDir = server.split(":", 1)[1]
-                serverClass = srvClass
-                break
-
         if serverDir is None: # Not found in the previous mappings
             # use localhost: only if explicitly set
             if server.startswith("localhost:") and not useDefault:
@@ -782,9 +646,6 @@ class ServerCache:
                 proxyClass = StandaloneProxyServer
                 #proxyPath = server
                 proxyPath = server_path
-            elif conaryProxyType == 'apache':
-                proxyClass = ApacheProxyServer
-                proxyPath = server
             else:
                 raise ValueError("Unknown setting for CONARY_PROXY '%s'" % \
                         conaryProxyType)
@@ -1199,13 +1060,14 @@ class RepositoryHelper(testhelp.TestCase):
         # caches and so on. We'll now try an end-to-end connection.
 
         ready = False
+        openError = None
         while count < 500:
             try:
                 repos.troveNames(label)
                 ready = True
                 break
-            except repo_errors.OpenError:
-                pass
+            except repo_errors.OpenError as err:
+                openError = err
 
             time.sleep(0.01)
             count += 1
@@ -1218,7 +1080,7 @@ class RepositoryHelper(testhelp.TestCase):
             except:
                 pass
             raise RuntimeError('unable to open networked repository: %s'
-                               %str(e))
+                               %str(openError))
 
         if server.needsPGPKey and not server.readOnlyRepository:
             ascKey = open(resources.get_archive('key.asc'), 'r').read()
@@ -1982,7 +1844,7 @@ class RepositoryHelper(testhelp.TestCase):
                     filePrimer = '\0'
                 filePrimer = str(filePrimer)
                 # Pad it on the left with zeros, up to 16 chars long
-                pathId = filePrimer.rjust(16, '\1')
+                pathId = sha1helper.toBytes(filePrimer).rjust(16, b'\1')
                 pathId = pathId[0:16]
 
                 contents = RegularFile(contents = contents, pathId = pathId,
@@ -2028,7 +1890,8 @@ class RepositoryHelper(testhelp.TestCase):
                 if pathId is None:
                     pathId = sha1helper.md5String(pathIdSalt + fileName)
                 else:
-                    pathId += '0' * (16 - len(pathId))
+                    pathId = sha1helper.toBytes(pathId)
+                    pathId += b'0' * (16 - len(pathId))
                 f = contents.get(pathId)
 
                 f.flags.isSource(isSource)
@@ -3237,7 +3100,7 @@ class RepositoryHelper(testhelp.TestCase):
                 origFn = getattr(class_, fnName)
 
                 setattr(class_,
-                        fnName, new.instancemethod(_placeHolder, None,  class_))
+                        fnName, _placeHolder)
         try:
             rv = testFn(*args, **kw)
             if fn is not None:
@@ -3327,7 +3190,7 @@ class RepositoryHelper(testhelp.TestCase):
         return recipeClass
 
     def getConaryProxy(self, idx = 0, proxies = None,
-                       entitlements = [], users = [], useApache = False,
+                       entitlements = [], users = [],
                        withCapsuleContentServer = False,
                        useSSL = False, cacheTimeout = None, cacheLocation = None):
         cProxyDir = os.path.join(self.tmpDir, "conary-proxy")
@@ -3341,14 +3204,10 @@ class RepositoryHelper(testhelp.TestCase):
         conaryPath = resources.get_path()
         server = server_path
 
-        classMap = {
-            (True, True): ApacheSSLProxyServer,
-            (True, False) : ApacheProxyServer,
-            (False, True) : StandaloneSSLProxyServer,
-            (False, False) : StandaloneProxyServer,
-        }
-        key = (bool(useApache), bool(useSSL))
-        ProxyClass = classMap[key]
+        if useSSL:
+            ProxyClass = StandaloneSSLProxyServer
+        else:
+            ProxyClass = StandaloneProxyServer
 
         if withCapsuleContentServer:
             capsuleServerUrl = "http://localhost:%s/toplevel" % \
@@ -3642,7 +3501,6 @@ class HTTPServerController(base_server.BaseServer):
             try:
                 if ssl:
                     klass = SecureHTTPServer
-                    ctx = SSL.Context("sslv23")
                     if isinstance(ssl, tuple):
                         # keypair
                         sslCert, sslKey = ssl
@@ -3651,8 +3509,7 @@ class HTTPServerController(base_server.BaseServer):
                         sslCert, sslKey = 'ssl-cert.crt', 'ssl-cert.key'
                     sslCert = os.path.join(resources.get_archive(sslCert))
                     sslKey = os.path.join(resources.get_archive(sslKey))
-                    ctx.load_cert_chain(sslCert, sslKey)
-                    args = (ctx,)
+                    args = (makeServerContext(sslCert, sslKey),)
                 else:
                     klass = http.server.HTTPServer
                     args = ()

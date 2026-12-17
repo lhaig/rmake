@@ -19,7 +19,6 @@ from rmake_test import rmakehelp
 from testutils import mock
 
 from rmake.worker import rbuilderclient
-from M2Crypto import m2xmlrpclib
 import xmlrpc.client
 
 class RbuilderClientTest(rmakehelp.RmakeHelper):

@@ -15,7 +15,7 @@
 #
 
 
-import asyncore
+from rmake.lib import _asyncore as asyncore
 import os
 import signal
 import socket

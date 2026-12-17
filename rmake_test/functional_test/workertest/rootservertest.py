@@ -15,6 +15,7 @@
 #
 
 
+from testrunner import testhelp
 from conary.deps import deps
 from conary import versions
 
@@ -29,7 +30,7 @@ from rmake_test import rmakehelp
 class ChrootTest(rmakehelp.RmakeHelper):
 
     def testChrootServer(self):
-        raise testsuite.SkipTestException("Test is unreliable")
+        raise testhelp.SkipTestException("Test is unreliable")
         repos = self.openRepository()
 
         targetLabel = versions.Label('localhost@rpl:branch')

@@ -31,6 +31,7 @@ import sys
 import time
 
 
+from testrunner import testhelp
 from rmake_test import rmakehelp
 
 from rmake.cmdline import monitor
@@ -80,7 +81,7 @@ class MonitorTest(rmakehelp.RmakeHelper):
         etrv = self.Component('e:source')[0]
 
 
-        port = testsuite.findPorts()[0]
+        port = testhelp.findPorts()[0]
         monitorUri = 'http://localhost:%s/conary' % port
         self.logFilter.add()
 
@@ -177,7 +178,7 @@ class MonitorTest(rmakehelp.RmakeHelper):
         self._testMonitorFromFrontEnd(multinode=True)
 
     def _testMonitorFromFrontEnd(self, multinode):
-        #raise testsuite.SkipTestException
+        #raise testhelp.SkipTestException
         # full test of monitor, from job start to job finished
         # we just gather the transcript
         self.openRmakeRepository()
@@ -240,7 +241,7 @@ class TestRecipe(PackageRecipe):
 
         atrv = self.Component('a:source')[0]
 
-        port = testsuite.findPorts()[0]
+        port = testhelp.findPorts()[0]
         monitorUri = 'http://localhost:%s/conary' % port
         job = self.newJob(atrv)
         m = monitor.monitorJob(client, job.jobId, serve=False,

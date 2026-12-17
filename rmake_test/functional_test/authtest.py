@@ -59,7 +59,7 @@ class AuthenticationTest(rmakehelp.RmakeHelper):
             else:
                 return origUrlOpen(url)
                 
-        self.mock(urllib2, 'urlopen', urlopen)
+        self.mock(urllib.request, 'urlopen', urlopen)
         repos = self.openRepository()
         rmakeClient = self.startRmakeServer(protocol='http', multinode=True)
         self.buildCfg.rmakeUser = ('test', 'foo') # working user/pass

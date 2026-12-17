@@ -24,6 +24,7 @@ import shutil
 import sys
 
 from testutils import mock
+from testrunner import testhelp
 from conary_test import recipes
 from rmake_test import rmakehelp
 from rmake_test import fixtures
@@ -63,7 +64,7 @@ class RestartCmdLineTest(rmakehelp.RmakeHelper):
                 != set(restartJob.iterTroves().next().getBinaryTroves()))
 
     def testRestartRecipe(self):
-        raise testsuite.SkipTestException()
+        raise testhelp.SkipTestException()
         # Restart a recipe in a context (RMK-692)
         curDir = os.getcwd()
         repos = self.openRmakeRepository()

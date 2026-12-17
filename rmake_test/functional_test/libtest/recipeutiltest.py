@@ -19,6 +19,7 @@ import os
 import sys
 
 #conary
+from testrunner import testhelp
 from conary.deps import deps
 from conary import versions
 from conary.versions import VersionFromString as VFS
@@ -101,7 +102,7 @@ class RecipeUtilTest(rmakehelp.RmakeHelper):
     def testLoadFactoryRecipe(self):
         import conary.build.factory
         if not hasattr(conary.build.factory, 'generateFactoryRecipe'):
-            raise testsuite.SkipTestException('Cooking Factories requires a newer conary')
+            raise testhelp.SkipTestException('Cooking Factories requires a newer conary')
         trv = self.addComponent('factory-simple:source', '1',
                                 [('factory-simple.recipe',
                                 recipes.simpleFactory)], factory="factory")

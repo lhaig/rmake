@@ -1,0 +1,56 @@
+rmake_test
+==========
+
+Running the tests
+-----------------
+
+The suite runs on Python 3 under pytest, in the Conary devenv container. It
+uses the ported test helpers (conary_test, testrunner, testutils) from the
+conary checkout, mounted at /src; nothing is copied into this repository.
+/rmake/pytest.ini sets sys.path and rmake_test/conftest.py reuses conary's
+fork backstop.
+
+All commands below run from the conary checkout (the container mounts this
+checkout read-write at /rmake):
+
+Build prerequisites (once, and after changing C code; nothing builds them
+implicitly):
+
+    devenv/run sh -c 'make -C conary/lib/ext && make -C conary_test' </dev/null
+    devenv/run env PYTHONPATH=/src:/rmake sh -c 'cd /rmake && make' </dev/null
+
+One file or test, from a scratch directory so that stray files such as
+testcase.recipe stay out of the checkout:
+
+    devenv/run sh -c 'mkdir -p /build/scratch && cd /build/scratch &&
+        python3 -m pytest -c /rmake/pytest.ini --rootdir=/rmake
+        /rmake/rmake_test/unit_test/libtest/chrootcachetest.py' </dev/null
+
+Whole suite (baseline): one pytest process per file, each bounded by a
+timeout, JUnit XML per file, then a summary of passed, failed, skipped and
+error counts per module followed by failures grouped by cause:
+
+    devenv/run bash /rmake/rmake_test/baseline.sh </dev/null
+
+Use run_in_background for it; it takes a while. Output goes to
+/build/rmake_test_baseline (a path under /build, on the container's
+case-sensitive volume; pass another /build/... path as the argument):
+
+    env.txt        both git HEADs, python, uid, capabilities, harness paths
+    collect.txt    collection output (collection errors are counted in env.txt)
+    <module>.xml   JUnit XML per test file; <module>.log its pytest output
+    rc.txt         exit status and seconds per file
+    crashed.txt    test ids whose process died without XML
+    summary.md     the summary, also printed at the end
+
+Re-print a summary from existing XML with
+`devenv/run python3 /rmake/rmake_test/triage.py /build/rmake_test_baseline`.
+The current results and their causes are in BASELINE.md.
+
+Privileges
+----------
+
+Tests that run chroothelper (mount and chroot) call
+rmakehelp.requireChrootPrivileges() and skip, naming the missing capability
+(CAP_SYS_ADMIN, CAP_SYS_CHROOT), when the process lacks it. The plain devenv
+container does not have them; tests using the fake root still run.

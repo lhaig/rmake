@@ -23,6 +23,7 @@ import signal
 import stat
 import sys
 
+from testrunner import testhelp
 from conary import conarycfg
 from conary.deps import deps
 from conary import trove
@@ -96,7 +97,7 @@ class ChrootTest(rmakehelp.RmakeHelper):
 
     def testChrootCache(self):
         if not hasattr(netclient.NetworkRepositoryClient, 'getChangeSetFingerprints'):
-            raise testsuite.SkipTestException('conary too old for chroot cache functionality')
+            raise testhelp.SkipTestException('conary too old for chroot cache functionality')
         chrootCache = self.workDir + '/chrootcache'
         self.rmakeCfg.configLine('chrootcache local %s/chrootcache' %self.workDir)
         src = self.addComponent('foo:source', '1')
@@ -152,6 +153,7 @@ class ChrootTest(rmakehelp.RmakeHelper):
             '--chroot-caps'])
 
     def testChrootFactory(self):
+        rmakehelp.requireChrootPrivileges()
         self.openRmakeRepository()
         repos = self.openRepository()
 
@@ -229,6 +231,7 @@ class ChrootTest(rmakehelp.RmakeHelper):
             chrootClient.stop()
 
     def testChrootFactory2(self):
+        rmakehelp.requireChrootPrivileges()
         self.openRmakeRepository()
         repos = self.openRepository()
 
@@ -308,6 +311,7 @@ class ChrootTest(rmakehelp.RmakeHelper):
 
 
     def testPerlReqs(self):
+        rmakehelp.requireChrootPrivileges()
         self.openRmakeRepository()
         repos = self.openRepository()
 
@@ -394,7 +398,7 @@ class ChrootTest(rmakehelp.RmakeHelper):
         conaryDir = os.path.dirname(sys.modules['conary'].__file__)
         scriptsDir = os.path.realpath(os.path.join(conaryDir, '../scripts'))
         if not os.path.exists(scriptsDir):
-            raise testsuite.SkipTestException('Cant test copy in conary when scripts dir doesnt exist')
+            raise testhelp.SkipTestException('Cant test copy in conary when scripts dir doesnt exist')
 
         rootfact = factory.chroot
         self.assertTrue(scriptsDir in [ x[0] for x in rootfact.dirsToCopy ])
