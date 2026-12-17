@@ -38,7 +38,7 @@ from conary import conaryclient
 
 from rmake.worker.chroot import cook
 
-from rmake import constants
+from rmake import constants, errors
 from rmake.lib.apiutils import api, api_parameters, api_return, freeze, thaw
 from rmake.lib import apirpc, daemon, logger, repocache, telnetserver
 
@@ -295,9 +295,9 @@ class ChrootClient(object):
             return False
         if ready:
             done = self.resultsReadySocket.recv(1024)
-            assert(done == '')
+            assert(done == b'')
             self.resultsReadySocket.close()
-            del self.resultsReadySocket
+            self.resultsReadySocket = None
             return True
         else:
             return False
@@ -367,15 +367,19 @@ class ChrootClient(object):
 
     def ping(self, seconds=5, hook=None, sleep=0.1):
         timeSlept = 0
+        lastError = None
         while timeSlept < seconds:
             try:
                 return self.proxy.ping()
-            except:
+            except Exception as err:
+                lastError = err
                 if hook:
                     hook()
                 time.sleep(sleep)
                 timeSlept += sleep
-        raise
+        if lastError is None:
+            raise errors.OpenError('chroot server did not answer a ping')
+        raise lastError
 
 # ----- daemon
 

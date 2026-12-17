@@ -119,6 +119,9 @@ class ChrootCacheInterface(object):
         """
         bestScore = -1
         bestFingerprint = None
+        if not os.path.isdir(self.cacheDir):
+            # nothing has been stored yet
+            return None
         for name in os.listdir(self.cacheDir):
             if len(name) != (40 + len(self.suffix)) or not name.endswith(self.suffix):
                 continue

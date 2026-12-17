@@ -133,6 +133,7 @@ class MessageBusAdminClient(object):
             @raise: errors.OpenError if ping fails
         """
         timeSlept = 0
+        lastError = None
         while timeSlept < seconds:
             try:
                 if not self._client.isConnected():
@@ -145,12 +146,15 @@ class MessageBusAdminClient(object):
                     raise errors.OpenError("Couldn't get a session ID")
                 else:
                     return True
-            except:
+            except Exception as err:
+                lastError = err
                 if hook:
                     hook()
                 time.sleep(sleep)
                 timeSlept += sleep
-        raise
+        if lastError is None:
+            raise errors.OpenError("No ping attempt was made")
+        raise lastError
 
 def getAdminClient(host, port):
     bus = busclient.MessageBusClient(host, port, None)

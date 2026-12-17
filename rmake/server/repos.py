@@ -20,7 +20,7 @@
 Wrapper for starting the repository browser
 """
 import os
-import random
+import secrets
 import signal
 import sys
 
@@ -84,24 +84,37 @@ def makeRepositoryConfig(cfg):
         raise errors.RmakeError('Tried to start repository at %s, but missing ssl server library: Please install m2crypto' % (cfg.getRepositoryUrl(),))
     return serverCfg
 
+def setupReposUser(cfg):
+    """Make sure cfg.reposUser names the account rMake uses on its internal
+    repository, creating the password on first use.
+
+    Call it in the server process before forking the repository and the RPC
+    server, so that both see the same user list; a user added only in the
+    forked repository process never reaches the clients (getRepositoryInfo).
+    """
+    reposDir = '%s/repos' % cfg.serverDir
+    util.mkdirChain(reposDir)
+    if cfg.reposUser:
+        return
+    passwordFile = reposDir + '/password'
+    if os.path.exists(passwordFile):
+        with open(passwordFile) as f:
+            password = f.readline()[:-1]
+    else:
+        password = secrets.token_hex(8)
+        fd = os.open(passwordFile, os.O_WRONLY | os.O_CREAT | os.O_TRUNC,
+                     0o600)
+        with os.fdopen(fd, 'w') as f:
+            f.write(password + '\n')
+    cfg.reposUser.addServerGlob(cfg.reposName, 'rmake', password)
+
+
 def startRepository(cfg, fork = True, logger=None):
     global conaryDir
-    baseDir = cfg.serverDir
     if logger is None:
         logger = log
 
-    reposDir = '%s/repos' % baseDir
-    util.mkdirChain(reposDir)
-    if not cfg.reposUser:
-        passwordFile = reposDir + '/password'
-        if os.path.exists(passwordFile):
-            password = open(passwordFile).readline()[:-1]
-        else:
-            password = ''.join([ chr(random.randrange(ord('a'), ord('z'))) 
-                               for x in range(10)])
-            open(passwordFile, 'w').write(password + '\n')
-            os.chmod(reposDir + '/password', 0o700)
-        cfg.reposUser.addServerGlob(cfg.reposName, 'rmake', password)
+    setupReposUser(cfg)
 
     serverCfg = makeRepositoryConfig(cfg)
 

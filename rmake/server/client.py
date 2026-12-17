@@ -18,7 +18,7 @@ import time
 
 from rmake.build import buildjob
 from rmake.build import buildtrove
-from rmake.errors import InsufficientPermission, RmakeError
+from rmake.errors import InsufficientPermission, OpenError, RmakeError
 from rmake.lib import apirpc
 from rmake.lib.apiutils import thaw, freeze
 from rmake.multinode import messages
@@ -274,17 +274,22 @@ class rMakeClient(object):
             @raise: errors.OpenError if ping fails
         """
         timeSlept = 0
+        lastError = None
         while timeSlept < seconds:
             try:
                 return self.proxy.ping()
             except InsufficientPermission:
                 raise
-            except:
+            except Exception as err:
+                lastError = err
                 if hook:
                     hook()
                 time.sleep(sleep)
                 timeSlept += sleep
-        raise
+        if lastError is None:
+            # seconds <= 0: not a single attempt was made
+            raise OpenError('rMake server did not answer a ping')
+        raise lastError
 
     def addRepositoryInfo(self, cfg):
         reposName, repoMap, userInfo, conaryProxy = \

@@ -59,7 +59,7 @@ class BuildCmdLineTest(rmakehelp.RmakeHelper):
 
         # Hack around conary's bug not notice only factory change during checkin
         self.writeFile('simple.recipe',
-                        recipes.simpleRecipe + '\tr.Create("bar")\n')
+                        recipes.simpleRecipe + '        r.Create("bar")\n')
 
         # Load CONARY state file
         stateFile = "CONARY"
@@ -103,7 +103,7 @@ class BuildCmdLineTest(rmakehelp.RmakeHelper):
         self.checkout('simple')
         os.chdir('simple')
         self.writeFile('simple.recipe', 
-                        recipes.simpleRecipe + '\tr.AddSource("bar")\n')
+                        recipes.simpleRecipe + '        r.AddSource("bar")\n')
         self.remove('foo')
         self.writeFile('bar', 'content\n')
         self.addfile('bar', text=True)
@@ -208,7 +208,7 @@ class BuildCmdLineTest(rmakehelp.RmakeHelper):
         recipePath = self.workDir + '/local.recipe'
         self.writeFile(recipePath, localSourceRecipe)
         self.writeFile(self.workDir + '/foo', 'Contents\n')
-        shutil.copyfile(resources.get_archive('/tmpwatch-2.9.0-2.src.rpm'),
+        shutil.copyfile(resources.get_archive('tmpwatch-2.9.0-2.src.rpm'),
                         self.workDir + '/tmpwatch-2.9.0-2.src.rpm')
 
         self.openRepository()
@@ -245,7 +245,7 @@ class BuildCmdLineTest(rmakehelp.RmakeHelper):
         self.newpkg('simple=localhost@rpl:branch')
         os.chdir('simple')
         self.writeFile('simple.recipe', 
-                        recipes.simpleRecipe + '\tr.Create("/bar")\n\tr.addAction("echo 1")\n')
+                        recipes.simpleRecipe + '        r.Create("/bar")\n        r.addAction("echo 1")\n')
         v = buildcmd.getTrovesToBuild(self.buildCfg, helper.getConaryClient(),
                                    ['simple.recipe'], message='foo')[0][1]
         assert(v.trailingLabel().getHost() == self.rmakeCfg.reposName)
@@ -262,7 +262,7 @@ class BuildCmdLineTest(rmakehelp.RmakeHelper):
         self.buildCfg.recipeTemplate = 'test'
         os.chdir(self.workDir)
         self.writeFile('simple.recipe', 
-                        recipes.simpleRecipe + '\tr.Create("/bar")\n')
+                        recipes.simpleRecipe + '        r.Create("/bar")\n')
         v = buildcmd.getTrovesToBuild(self.buildCfg,
                                     helper.getConaryClient(),
                                    ['simple.recipe'], message='foo')[0][1]
@@ -281,7 +281,7 @@ class BuildCmdLineTest(rmakehelp.RmakeHelper):
         templateDir = resources.get_archive('recipeTemplates')
         os.chdir(self.workDir)
         self.writeFile('simple.recipe', 
-                        recipes.simpleRecipe + '\tr.Create("/bar")\n')
+                        recipes.simpleRecipe + '        r.Create("/bar")\n')
         v = buildcmd.getTrovesToBuild(self.buildCfg,
                                     helper.getConaryClient(),
                                    ['simple.recipe'], message='foo')[0][1]
@@ -424,18 +424,18 @@ class BuildCmdLineTest(rmakehelp.RmakeHelper):
         self.newpkg('simple')
         os.chdir('simple')
         self.writeFile('simple.recipe', 
-                        recipes.simpleRecipe + '\ta = b # NameError\n')
+                        recipes.simpleRecipe + '        a = b # NameError\n')
         try:
             v = buildcmd.getTrovesToBuild(self.buildCfg, 
                                        helper.getConaryClient(),
                                        ['simple.recipe'], message='foo')[0][1]
         except errors.RmakeError as msg:
-            assert(str(msg) == "could not initialize recipe: %s/simple/simple.recipe:8:\n NameError: global name 'b' is not defined" % self.workDir)
+            assert(str(msg) == "could not initialize recipe: %s/simple/simple.recipe:8:\n NameError: name 'b' is not defined" % self.workDir)
         else:
             assert 0, "expected RmakeError"
 
         self.writeFile('simple.recipe', 
-                        recipes.simpleRecipe + '\tr.addArchive("blammo")\n')
+                        recipes.simpleRecipe + '        r.addArchive("blammo")\n')
         try:
             v = buildcmd.getTrovesToBuild(self.buildCfg, 
                                           helper.getConaryClient(),
@@ -552,8 +552,8 @@ class BuildCmdLineTest(rmakehelp.RmakeHelper):
         helper.buildConfig.user.append(('localhost', 'bam', 'newpass'))
         job2 = helper.loadJobFromFile(self.workDir + '/foo.job')
         assert(list(job2.iterTroveList()) == list(job.iterTroveList()))
-        assert(job2.iterConfigList().next().user 
-               != job.iterConfigList().next().user)
+        assert(next(job2.iterConfigList()).user
+               != next(job.iterConfigList()).user)
 
     def testSubDirectories(self):
 
@@ -567,7 +567,7 @@ class BuildCmdLineTest(rmakehelp.RmakeHelper):
         self.checkout('local')
         os.chdir('local')
         self.writeFile('local.recipe', 
-                        (localSourceRecipe3 + '\tr.addSource("bar/bam")\n'))
+                        (localSourceRecipe3 + '        r.addSource("bar/bam")\n'))
         os.mkdir('bar')
         self.writeFile('bar/bam', 'content2\n')
         self.addfile('bar')
@@ -590,7 +590,7 @@ class BuildCmdLineTest(rmakehelp.RmakeHelper):
         self.checkout('simple')
         os.chdir('simple')
         self.writeFile('simple.recipe',
-                       recipes.simpleRecipe + '\tr.addSource("foo")\n')
+                       recipes.simpleRecipe + '        r.addSource("foo")\n')
         self.writeFile('foo', 'foo\n')
         helper = self.getRmakeHelper()
         self.buildCfg.configLine('sourceSearchDir .')
@@ -631,7 +631,7 @@ class BuildCmdLineTest(rmakehelp.RmakeHelper):
             if path == 'autosource':
                 filesToGet.append((fileId, fileVersion))
         contents = repos.getFileContents(filesToGet)[0]
-        assert(contents.get().read() == 'contents2\n')
+        assert(contents.get().read() == b'contents2\n')
 
     def testRebuild(self):
         self.addComponent('foo:source')

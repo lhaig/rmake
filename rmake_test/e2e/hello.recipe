@@ -1,0 +1,35 @@
+# One-C-file recipe built by the end-to-end test (driver.sh).
+# The build requirements are the capsules of the local repository; the chroot
+# also needs conary and conary-policy to cook.
+class Hello(CPackageRecipe):
+    name = 'hello'
+    version = '1.0'
+
+    clearBuildReqs()
+    buildRequires = [
+        'gcc',
+        'glibc-devel',
+        'make',
+        'binutils',
+        'conary',
+        'conary-policy',
+        'python3',
+        'bash',
+        'coreutils',
+        'filesystem',
+        'findutils',
+        'gawk',
+        'grep',
+        'sed',
+        'tar',
+        'gzip',
+        'bzip2',
+        'xz',
+        'diffutils',
+        'patch',
+    ]
+
+    def setup(r):
+        r.addSource('hello.c')
+        r.Run('gcc -O2 -o hello hello.c')
+        r.Install('hello', '%(bindir)s/hello', mode=0o755)

@@ -355,6 +355,8 @@ and check the log file at %s for detailed diagnostics.
     def _startRepository(self):
         if self.cfg.isExternalRepos():
             return
+        # before the fork: the RPC server hands this user list to clients
+        repos.setupReposUser(self.cfg)
         pid = self._fork('repository', close=True,
                 criticalLogPath=self.cfg.getReposLogPath())
         if pid:

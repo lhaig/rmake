@@ -1,0 +1,20 @@
+# rmake-server configuration for the end-to-end test (driver.sh).
+# Internal repository and proxy managed by rMake (LOCAL), client access over a
+# Unix socket.  Server state lives in the container's own filesystem.
+rmakeUrl            unix:///var/lib/rmake/socket
+# 127.0.0.1 instead of the container host name: the chroot reaches the
+# repository and the proxy through the host's loopback.
+hostName            127.0.0.1
+reposUrl            http://LOCAL:7777
+proxyUrl            http://LOCAL:7778
+# The default is the host name, which is a new random id per container; it
+# must also differ from 'localhost', the name of the capsule repository.
+reposName           rmake-e2e
+# The repository the chroots install from (driver.sh starts it on this port).
+proxyAllowedUpstreams localhost:17720
+proxyAllowedUpstreams 127.0.0.1:17720
+buildDir            /var/rmake
+logDir              /var/log/rmake
+lockDir             /var/lib/rmake
+serverDir           /srv/rmake
+slots               1

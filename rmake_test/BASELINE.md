@@ -349,7 +349,8 @@ I. Builds that need a chroot or the rmake users (about 20): `KeyError:
 committest.testCommitSource, buildtest.testCookBinaryGroup, rmaketest build
 tests). The container has no `rmake` and `rmake-chroot` users (Dockerfile
 change, needs approval) and no CAP_SYS_ADMIN outside `devenv/run-rmake`;
-`CookError ... buildcmd._getPathList` (8) is probably the same root cause.
+`CookError ... buildcmd._getPathList` (8) turned out to be tab-indented test
+recipes, not the chroot (see After 6.5).
 multinodetest tests that wait for a built job loop for ever without a chroot.
 
 J. Event and assertion mismatches once the server runs: `AssertionError`
@@ -371,3 +372,163 @@ got 'bytes'`), `encode() argument 'encoding' must be str, not None`
 (localrpctest), `string indices must be integers` (buildcfgtest.testSubscribe),
 `OSError: [Errno 9] Bad file descriptor` (3, rootfactorytest), recipeutiltest
 `IndexError` (4).
+
+## After 6.5
+
+Task 6.5 (single-host build into a local repository). Two runs of `baseline.sh`
+were made, both non-root under `devenv/run` like every earlier row. The first
+exposed a regression of mine (`repos.setupReposUser` returned before creating
+`<serverDir>/repos` when a repository user was already configured, so 22 tests
+died with `unable to open database file`); the section below is the second run,
+after the fix and its py3test. Afterwards eight test-side fixes were made in
+`cmdlinetest/buildtest.py` and re-verified with a targeted run of that file
+only (22 passed, `testCookBinaryGroup` excluded, see below); the totals here
+are the baseline run, the buildtest effect is added separately.
+
+Totals (baseline run): 375 ids: 211 passed, 138 failed, 26 skipped, 0 errors
+(After 6.5a: 199 / 149 / 22 / 1). With the targeted buildtest.py re-run folded
+in: 222 passed, 127 failed, 26 skipped. Unit tests: 37 passed. rmake/py3tests:
+91 passed, 1 skipped (root-only). `devenv/test_run.sh`: all cases passed.
+
+The 222 / 127 / 26 figure is derived, not a fresh run; treat it as provisional
+until the next full baseline.
+
+Cause I `CookError ... buildcmd._getPathList` (8) was not the chroot: the recipe
+strings in `cmdlinetest/buildtest.py` were tab-indented, which Python 3 rejects
+when loading the recipe. Fixed with the other buildtest.py test-side changes;
+that file now passes 22 of 22 with `testCookBinaryGroup` excluded.
+
+Per-module changes in passed (After 6.5a -> now): authtest 0 -> 2;
+dephandlertest 25 -> 28; cmdlinetest.buildtest 6 -> 22 (with the test-side
+fixes); committest 2 -> 3; cmdlinetest.restarttest 1 -> 5; the 16 "Bad file
+descriptor" errors in workertest are gone (`testFakeChroot` restores the
+redirected output in a `finally`, which pytest's capture needs).
+
+### The end-to-end build (own subsection, needs root and CAP_SYS_ADMIN)
+
+`rmake_test/e2e/` holds the recipe (`hello.recipe`, `hello.c`), `serverrc`,
+`noderc`, the driver (`driver.sh`) and the pytest test (`test_e2e.py`). It runs
+only under `devenv/run-rmake --root`; under `devenv/run` its 4 tests are
+skipped (CapEff has no CAP_SYS_ADMIN, which implies non-root here):
+
+    devenv/run-rmake --root sh -c 'mkdir -p /scratch && cd /scratch && \
+        python3 -m pytest -c /rmake/pytest.ini /rmake/rmake_test/e2e'
+
+Result: 4 passed in 32 s (repository already prepared; first run adds the
+rpm fetch and the capsule/conary/conary-policy commits). What it does:
+
+- Warren's scripts, unmodified, build a repository of 146 Fedora 45 capsules
+  (294 troves with components) on `localhost@bootstrap:fc45` under
+  `/build/rmake-e2e/bootstrap`, served on port 17720 (the baseline's 17710
+  bootstrap is untouched). The commit-capsules verify step rejects any extra
+  trove on that label, so `conary-policy` (git archive of `/policy`, built with
+  `recipe conary-policy.recipe`) lives on a second label,
+  `localhost@rmake:support`; the built package lives on `localhost@rmake:e2e`.
+  The conary trove used in the chroot is committed from a snapshot of the
+  checkout (uncommitted tracked changes included, `prds/` excluded) so that the
+  chroot runs the Conary under test.
+- `rmake-server` starts as root on `unix:///var/lib/rmake/socket` with its
+  internal repository (`rmake-e2e`, port 7777) and proxy (7778); `rmake ping`
+  succeeds. The merged architecture needs a separate `rmake-node`
+  (`noderc`), which the driver starts too.
+- `rmake build hello.recipe` creates the chroot, installs the buildreqs
+  (gcc, glibc-devel, make, ...) from the capsule repository, cooks in it and the
+  job reaches `Built`; `rmake commit` puts `hello=/localhost@rmake:e2e/1.0-N-1`
+  into the local repository and `conary rq hello` lists exactly that version. N
+  counts up on rerun because the repository outlives a run; the test pins the
+  shape and that rq equals what commit reported.
+- The Fedora `filesystem` capsule logs `cpio: mkdir failed on /afs - Device or
+  resource busy` and rpm reports it failed to unpack. It is a warning
+  here: `/afs` cannot be created in the container, the directory skeleton
+  (bin, usr, etc, var, ...) is complete, and nothing in the build needs it. It is
+  not hidden, it is in the job log.
+- `chroothelper` must be setuid root, mode 4750 `root:rmake`, in
+  `/usr/libexec/rmake`; the driver installs it there (container overlay; a bind
+  mount would ignore the bit) and chroots, mounts and PID namespaces work
+  within the `--cap-add SYS_ADMIN` that `run-rmake` adds, nothing wider.
+
+Chroot-only functional tests under `run-rmake --root` (targeted run, 21 tests
+selected, 10 passed, 11 failed): the failures are fixtures of the old rMake test
+world and not the server: chroottest (3) needs the legacy message bus and
+x86 `rpl:linux` repository from the harness (`IndexError` at chroottest.py:109
+and timeouts; not examined further),
+rootfactorytest testChrootFactory, testChrootFactory2 and testPerlReqs fail with
+`No Such Arch aarch64` (the harness world has no arch dirs), testChrootCache
+compares a hash computed from an x86 world, rootmanagertest.testFakeChroot
+`assert False` (not examined further), and buildtest.testCookBinaryGroup,
+committest.testCommitSource and testCommitSourceOnly time out in
+`_asyncore.poll2` waiting for events (the same message bus gap as cause G).
+
+### Production changes in 6.5 (each has a py3test in rmake/py3tests)
+
+- `rmake/server/client.py` `ping()`: raised a bare `raise` outside an except
+  (`No active exception to reraise`); now re-raises the last error or
+  `OpenError`. `rmake/worker/chroot/rootserver.py` (ChrootClient.ping) and
+  `rmake/multinode/admin.py` had the same bug. py3test: `test_ping_command.py`.
+- New `rmake ping [--wait=SECONDS]` command (`cmdline/command.py`, `man/rmake.1`):
+  step 2 of US-005 needs it.
+- `rmake/lib/chrootcache.py` `findPartialMatch`: no cache dir is no match, not
+  an exception. py3test: `test_chrootcache_empty.py`.
+- `rmake/server/repos.py` new `setupReposUser(cfg)` (password from `secrets`,
+  mode 0600 rather than 0700, created once), also called from
+  `server/daemon.py` before the fork, otherwise the RPC server handed clients no
+  repository user ("Insufficient permission to access repository"). py3tests:
+  `test_internal_repos.py` (2 new).
+- `rmake/lib/flavorutil.py` `getArch`: falls back to the first sorted Arch (an
+  aarch64 flavor has none of the x86 ones the old code looked for) instead of
+  None, which crashed recipe loading. py3test: `test_flavorutil_arch.py`.
+- `rmake/lib/localrpc.py`: AF_UNIX sockets reject `TCP_NODELAY`
+  (`disable_nagle_algorithm = False` on the Unix handler); `ServerProxy`
+  encoding defaults to utf-8. py3test: `test_localrpc_unix.py`.
+- `ChrootClient.checkSubscription`: `recv()` returns `b''` on Python 3, the
+  assertion compared with `''` and killed the build after the cook finished.
+  py3test: `test_chroot_checksubscription.py`.
+- `rootfactory.clean`: the RPM `filesystem` package makes the chroot root
+  0555, `rm -rf` of `tmp` then failed with Permission denied and the job
+  failed after a successful cook. Directories owned by the cleaning user are
+  made writable and the removal retried. py3test: `test_rootfactory_clean.py`.
+- Conary (outside rmake): `conary/lib/util.py` `loadSourceModule` passed a
+  `cfgtypes._Path` (a str subclass) to the loader; with bytecode caching on, the
+  code object's `co_filename` is that subclass and `marshal` raises `ValueError:
+  unmarshallable object`. This is why every cook in the chroot failed while
+  `PYTHONDONTWRITEBYTECODE=1` hid it everywhere else. The path is now
+  `str(path)`. py3test: `conary/py3tests/test_loadsourcemodule_path_subclass.py`.
+- Test side: `workertest/rootmanagertest.py` `testFakeChroot` restores output;
+  `cmdlinetest/buildtest.py` appended recipe lines with a tab (valid only in
+  Python 2), used `.next()`, compared bytes with str, expected the Python 2
+  `NameError` text and had a leading slash in `get_archive`.
+- `devenv/Dockerfile` (conary): system users `rmake` and `rmake-chroot`, nothing
+  else. Cause I "no rmake users" is gone: the createRmakeUsers `KeyError`s no longer
+  appear.
+
+### Remaining failures in buildtest, workertest and servertest, with reasons
+
+None of these blocked the end-to-end build. Reasons marked "not diagnosed"
+were not investigated in 6.5.
+
+- buildtest.buildertest (15), crosscompiletest.testBasic, loadtrovestest (5),
+  restarttest (2): `ConnectionRefusedError` to the message bus. These tests build
+  a `Builder` in the test process; in the merged architecture it needs a bus the
+  harness does not start (cause G, unchanged).
+- buildtest.dephandlertest (25 of 54): set and order comparisons of BuildTrove
+  sets (`x86`/`x86_64` expectations on an aarch64 host, testLoadedSpecsRespectArch)
+  and cycle-message text. Not triaged one by one.
+- buildtest.buildcfgtest.testSubscribe: `TypeError: string indices must be
+  integers` (not diagnosed).
+- cmdlinetest.buildtest.testCookBinaryGroup: waits for events from a server the
+  test does not start (timeout), see above.
+- servertest.servertest.testFailingJobs: times out waiting for BUILDING (not
+  diagnosed; the test server has no build node); testListChroots: expects a
+  chroot `foo` that is not reported (`[] != ['foo']`, not diagnosed).
+- libtest.servertest (4: testCollectChildren, testKillPid, testKillPidHarder,
+  testTry): `assert None` / empty log (not diagnosed).
+- workertest.cooktest (2): `cookTrove()` no longer takes `builtTroves` (stale
+  API); workertest.resolvertest (6): `assert result.success` is False (not
+  diagnosed); workertest.workertest (3):
+  `rmake.build.builder.EventHandler` moved to `builderproxy`, and
+  `testWorker` `assert False`; rootfactorytest.testChrootCache: hash mismatch (not diagnosed);
+  rootmanagertest.testFakeChroot: see above.
+- Other: apirpctest `sock_utils.findPorts` (harness), `sys.exc_clear` (Python 2);
+  committest/monitortest `_subscribeServer` (module removed with the in-process
+  server); repocachetest bytes/str (3); logfiletest (3), schematest (2),
+  rmaketest (3), nodetest (6), commandtest (2), multinodetest (2).

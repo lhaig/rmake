@@ -130,6 +130,12 @@ def getArch(flavor):
         return 'mips'
     if 'i86pc' in flags['Arch']:
         return 'i86pc'
+    # any other instruction set (aarch64, arm, ...): the flavor names it.
+    # With several unlisted Arch flags the pick is alphabetical, not
+    # meaningful; add the arch to the list above if that ever matters.
+    others = sorted(flags['Arch'])
+    if others:
+        return others[0]
     return None
 
 setArchOk = {'x86_64'  : ['x86'],

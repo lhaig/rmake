@@ -107,13 +107,17 @@ class ServerProxy(xmlrpc.client.ServerProxy):
 
         self.__handler = ''
         self.__transport = transport
-        self.__encoding = encoding
+        self.__encoding = encoding or "utf-8"
         self.__verbose = verbose
         self.__allow_none = allow_none
 
 # server implementation
 
 class UnixDomainHTTPRequestHandler(http.server.BaseHTTPRequestHandler):
+    # SimpleXMLRPCRequestHandler turns TCP_NODELAY on for every connection;
+    # an AF_UNIX socket refuses it with EOPNOTSUPP.
+    disable_nagle_algorithm = False
+
     def address_string(self):
         return self.client_address
 

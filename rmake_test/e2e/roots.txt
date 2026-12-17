@@ -1,0 +1,36 @@
+# Root packages of the rMake end-to-end chroot repository (rmake_test/e2e).
+# Resolved by Warren's fetch-rpms.sh (closure without weak dependencies),
+# pinned by manifest.tsv in this directory.  One name per line, '#' comments.
+
+# --- what the test recipe builds with
+gcc                    # the compiler
+glibc-devel            # headers and crt files
+make
+binutils               # as, ld, strip
+
+# --- what rMake and Conary need inside the build chroot
+filesystem
+bash
+coreutils
+grep
+sed
+findutils
+gawk
+tar
+gzip
+bzip2
+xz
+diffutils
+patch
+python3                # rootserver.py and cvc run on it
+python3-rpm            # conary.local.rpmhelper
+python3-pycryptodomex  # conary.lib.openpgpfile
+libcap                 # rmake.lib.pycap loads libcap through ctypes
+openssl-libs
+zlib-ng-compat
+glibc
+glibc-minimal-langpack
+elfutils-libelf
+sqlite-libs
+bzip2-libs
+xz-libs

@@ -180,14 +180,18 @@ class SimpleGroup(GroupRecipe):
         factory.create()
         logFile = logfile.LogFile(self.workDir + '/rmake.out')
         logFile.redirectOutput()
-        chroot = factory.start()
         try:
-            chroot.buildTrove(self.buildCfg, versions.Label('localhost@rpl:branch'),
-                              *trv.getNameVersionFlavor())
-            results = chroot.checkResults(wait=30, *trv.getNameVersionFlavor())
-            assert(results.isBuildSuccess())
+            chroot = factory.start()
+            try:
+                chroot.buildTrove(self.buildCfg, versions.Label('localhost@rpl:branch'),
+                                  *trv.getNameVersionFlavor())
+                results = chroot.checkResults(wait=30, *trv.getNameVersionFlavor())
+                assert(results.isBuildSuccess())
+            finally:
+                chroot.stop()
         finally:
-            chroot.stop()
+            # redirectOutput dup2()s over pytest's capture file
+            logFile.restoreOutput()
         factory.clean()
         assert(factory.root != '/tmp/rmake')
         assert(not os.path.exists('/tmp/rmake/builds/group-foo'))

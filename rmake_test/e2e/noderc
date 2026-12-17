@@ -1,0 +1,7 @@
+# rmake-node configuration for the end-to-end test (driver.sh): the one build
+# node of the single-host setup, talking to rmake-server over its Unix socket.
+rmakeUrl            unix:///var/lib/rmake/socket
+buildDir            /var/rmake
+logDir              /var/log/rmake
+lockDir             /var/lib/rmake
+slots               1

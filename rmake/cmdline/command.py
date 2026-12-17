@@ -779,6 +779,37 @@ class ListCommand(rMakeCommand):
 register(ListCommand)
 
 
+class PingCommand(rMakeCommand):
+    """\
+    Checks that the rMake server answers.
+
+    Exits 0 and prints a line when the server at rmakeUrl responds, exits 1
+    with the error otherwise.\
+"""
+    commands = ['ping']
+    commandGroup = CG_INFO
+    help = 'Check that the rMake server is answering'
+
+    docs = {'wait': 'Seconds to keep trying (default 5)'}
+
+    def addParameters(self, argDef):
+        argDef['wait'] = ONE_PARAM
+        rMakeCommand.addParameters(self, argDef)
+
+    def runCommand(self, client, cfg, argSet, args):
+        self.requireParameters(args)
+        wait = float(argSet.pop('wait', 5))
+        try:
+            client.client.ping(seconds=wait)
+        except Exception as err:
+            print('rmake server at %s did not answer: %s' % (cfg.rmakeUrl, err),
+                  file=sys.stderr)
+            return 1
+        print('rmake server at %s is alive' % cfg.rmakeUrl)
+        return 0
+register(PingCommand)
+
+
 class ChrootCommand(rMakeCommand):
     """\
     Runs /bin/sh in the given chroot.

@@ -588,6 +588,44 @@ class rMakeChroot(ConaryBasedChroot):
         return True
 
 
+    _removeError = ''
+
+    def _removeTree(self, path):
+        """rm -rf path.  A directory without write permission (the root
+        directory of an RPM filesystem package is 0555) keeps its entries
+        from being removed, so on failure the directories we own are made
+        writable and the removal is tried once more.  Returns True when
+        path is gone."""
+        for attempt in (0, 1):
+            p = subprocess.Popen(['/bin/rm', '-rf', path], shell=False,
+                    stderr=subprocess.PIPE, universal_newlines=True)
+            _, self._removeError = p.communicate()
+            if not os.path.lexists(path):
+                return True
+            if attempt == 0:
+                # the parent's mode decides whether path may be unlinked
+                self._makeWritable(os.path.dirname(path), recurse=False)
+                self._makeWritable(path)
+        return False
+
+    @staticmethod
+    def _makeWritable(path, recurse=True):
+        """Add owner rwx to path and, with recurse, to every directory
+        under it."""
+        def _fix(directory):
+            try:
+                st = os.lstat(directory)
+                if stat.S_ISDIR(st.st_mode) and st.st_uid == os.getuid():
+                    os.chmod(directory, stat.S_IMODE(st.st_mode) | 0o700)
+            except OSError:
+                pass
+        _fix(path)
+        if not recurse:
+            return
+        for dirpath, dirnames, filenames in os.walk(path):
+            for name in dirnames:
+                _fix(os.path.join(dirpath, name))
+
     def clean(self, root, raiseError=True):
         if not os.path.exists(root):
             return True
@@ -613,22 +651,12 @@ class rMakeChroot(ConaryBasedChroot):
         except OSError:
             pass
         # attempt to remove just the /tmp dir
-        p = subprocess.Popen(['/bin/rm', '-rf', root + '/tmp'], shell=False,
-                stderr=subprocess.PIPE, universal_newlines=True)
-        _, stderr = p.communicate()
-        removeFailed = False
-        if os.path.exists(root + '/tmp'):
-            removeFailed = True
-        else:
-            # Remove the rest of the root
-            p = subprocess.Popen(['/bin/rm', '-rf', root], shell=False,
-                    stderr=subprocess.PIPE, universal_newlines=True)
-            _, stderr = p.communicate()
-            if os.path.exists(root):
-                removeFailed = True
+        removeFailed = not (self._removeTree(root + '/tmp')
+                            # remove the rest of the root
+                            and self._removeTree(root))
         if removeFailed:
             self.logger.error("failed to clean old chroot tree %s:\n%s", root,
-                    stderr)
+                    self._removeError)
         else:
             self.logger.debug("finished cleaning old chroot tree %s", root)
         if removeFailed and raiseError:
