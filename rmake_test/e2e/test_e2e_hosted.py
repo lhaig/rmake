@@ -1,8 +1,11 @@
 """
 End-to-end single-host build against Warren's hosted repository (the
-conary-repo VM): the build requirements are the capsules on
-localhost@bootstrap:fc45, the result is committed to localhost@rmake:e2e, and
-the repository is only ever reached over verified TLS.  Run it like test_e2e.py:
+conary-repo VM): the C hello package is built with its runtime requirements
+from the capsules on localhost@bootstrap:fc45 and its toolchain (gcc, make,
+binutils, glibc-devel, ...) from localhost@bootstrap:fc45-devel, which
+prep-hosted-toolchain.sh fills.  The result is committed to
+localhost@rmake:e2e, and the repository is only ever reached over verified
+TLS.  Run it like test_e2e.py:
 
     devenv/run-rmake --root sh -c 'cd /scratch && python3 -m pytest \
         -c /rmake/pytest.ini /rmake/rmake_test/e2e/test_e2e_hosted.py'
@@ -98,6 +101,16 @@ def test_build_requirements_come_from_the_hosted_capsules(driverOutput):
 
 
 @pytest.mark.timeout(3600)
+def test_toolchain_comes_from_the_devel_label(driverOutput):
+    m = _markers(driverOutput[1])
+    assert int(m.get('buildreqs-devel', '0')) > 0, _tail(driverOutput)
+    assert 'localhost@bootstrap:fc45-devel/' in m.get('buildreqs-gcc', ''), _tail(driverOutput)
+    # runtime packages resolve to fc45: glibc is never taken from the devel label
+    assert 'localhost@bootstrap:fc45/' in m.get('buildreqs-glibc', ''), _tail(driverOutput)
+    assert 'fc45-devel' in m.get('buildreqs-glibc-devel', ''), _tail(driverOutput)
+
+
+@pytest.mark.timeout(3600)
 def test_wrong_ca_fails_with_a_certificate_error(driverOutput):
     # the proxy is the failing side: the error is in its own log
     wrong = _markers(driverOutput[1]).get('wrongca', '')
@@ -121,3 +134,8 @@ def test_bootstrap_label_unchanged(driverOutput):
 def test_proxy_marker(driverOutput):
     assert re.match(r'(used|bypassed)', _markers(driverOutput[1]).get('proxy', '')), \
         _tail(driverOutput)
+
+
+@pytest.mark.timeout(3600)
+def test_group_bootstrap_unchanged(driverOutput):
+    assert _markers(driverOutput[1]).get('group-bootstrap') == 'unchanged', _tail(driverOutput)

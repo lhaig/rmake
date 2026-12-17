@@ -1,1 +1,0 @@
-hello from rMake, built against the hosted repository

@@ -8,7 +8,8 @@
 #   prep-hosted.sh rq ARGS...        conary rq ARGS... against the hosted repository
 #
 # Nothing is ever written to the bootstrap label (localhost@bootstrap:fc45):
-# commit-capsules.sh is not run here, and commit-conary.sh only with
+# commit-capsules.sh is not run here (prep-hosted-toolchain.sh runs it, on
+# localhost@bootstrap:fc45-devel only), and commit-conary.sh only with
 # REPO_LABEL=localhost@rmake:support.  The conary recipe clears its build
 # requirements, so it cooks on a label that has no capsules.
 #

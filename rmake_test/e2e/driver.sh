@@ -11,10 +11,13 @@
 # E2E_REPO=local (default) builds against a repository started here.
 # E2E_REPO=hosted builds against Warren's hosted repository (the conary-repo VM,
 # https://host.docker.internal:8443/conary/, CA and admin password in
-# /distro/work/repo-vm/): build requirements come from the capsules on
-# localhost@bootstrap:fc45, the result is committed to localhost@rmake:e2e, and
-# the support troves (conary, conary-policy) to localhost@rmake:support.  The
-# bootstrap label is only read.  Credentials stay in 0600 files in the
+# /distro/work/repo-vm/): the runtime build requirements come from the capsules
+# on localhost@bootstrap:fc45, the toolchain (gcc, make, binutils, glibc-devel,
+# ...) from localhost@bootstrap:fc45-devel, which prep-hosted-toolchain.sh
+# fills, the result is committed to localhost@rmake:e2e, and the support troves
+# (conary, conary-policy) to localhost@rmake:support.  The fc45 label and
+# group-bootstrap are only read: the run checks that both are unchanged.
+# Credentials stay in 0600 files in the
 # container's /tmp and are removed at exit.  Exit status 77: the hosted
 # repository, or its files, are not there.
 #
@@ -72,6 +75,7 @@ CA=$VM_DIR/ca.crt
 PWFILE=$VM_DIR/admin-password
 WRONG_CA=/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem
 BOOTSTRAP_LABEL=localhost@bootstrap:fc45
+DEVEL_LABEL=localhost@bootstrap:fc45-devel
 if [ "$E2E_REPO" = hosted ]; then
     for f in "$CA" "$PWFILE"; do
         [ -s "$f" ] || { echo "driver: $f is missing or empty; on the host run warren's repo-vm.sh up" >&2; exit 77; }
@@ -141,6 +145,11 @@ bootstrap_snapshot() {
     as_owner bash "$E2E/prep-hosted.sh" rq --full-versions --flavors \
         --install-label "$BOOTSTRAP_LABEL" > "$1"
 }
+# group-bootstrap and everything it contains, as the hosted repository lists it
+group_snapshot() {
+    as_owner bash "$E2E/prep-hosted.sh" rq --full-versions --flavors --troves \
+        "group-bootstrap=$BOOTSTRAP_LABEL" > "$1"
+}
 if [ "$E2E_REPO" = hosted ]; then
     chown "$owner" "$BOOT"
     chmod 0700 "$BOOT"
@@ -148,6 +157,11 @@ if [ "$E2E_REPO" = hosted ]; then
     bootstrap_snapshot "$SCRATCH/bootstrap.before" 2> "$SCRATCH/bootstrap.err" || {
         cat "$SCRATCH/bootstrap.err" >&2; die "cannot list $BOOTSTRAP_LABEL on the hosted repository"; }
     [ -s "$SCRATCH/bootstrap.before" ] || die "$BOOTSTRAP_LABEL lists no troves: no capsules in the hosted repository"
+    group_snapshot "$SCRATCH/group.before" 2> "$SCRATCH/bootstrap.err" || {
+        cat "$SCRATCH/bootstrap.err" >&2; die "cannot list group-bootstrap on the hosted repository"; }
+    [ -s "$SCRATCH/group.before" ] || die "group-bootstrap is not on $BOOTSTRAP_LABEL"
+    # the toolchain goes on its own label, after both snapshots
+    as_owner bash "$E2E/prep-hosted-toolchain.sh" >&2 || die "committing the toolchain to $DEVEL_LABEL failed"
     as_owner bash "$E2E/prep-hosted.sh" prep >&2 || die "preparing the hosted repository failed"
     say repository "hosted $REPO_URL"
 else
@@ -202,8 +216,9 @@ if [ "$E2E_REPO" = hosted ]; then
         cat > "$SCRATCH/rmakerc" <<RC
 rmakeUrl            unix:///var/lib/rmake/socket
 buildLabel          localhost@rmake:e2e
-# the conary built from this checkout comes first: the hosted one predates it
-installLabelPath    localhost@rmake:support $BOOTSTRAP_LABEL
+# the conary built from this checkout comes first: the hosted one predates it;
+# the toolchain label is last, so a runtime name always resolves to fc45
+installLabelPath    localhost@rmake:support $BOOTSTRAP_LABEL $DEVEL_LABEL
 resolveTroves       []
 repositoryMap       localhost $REPO_URL
 trustedCerts        $1
@@ -252,12 +267,7 @@ RC
 fi
 umask 022
 mkdir -p "$SCRATCH/job"
-if [ "$E2E_REPO" = hosted ]; then
-    cp "$E2E/hello-hosted.recipe" "$SCRATCH/job/hello.recipe"
-    cp "$E2E/hello.txt" "$SCRATCH/job/"
-else
-    cp "$E2E/hello.recipe" "$E2E/hello.c" "$SCRATCH/job/"
-fi
+cp "$E2E/hello.recipe" "$E2E/hello.c" "$SCRATCH/job/"
 chmod 0755 "$SCRATCH" "$SCRATCH/job"
 
 # rmake COMMAND ARGS...: the client against the server above.  The config
@@ -464,6 +474,10 @@ if [ "$E2E_REPO" = hosted ]; then
     # installed into the chroot
     say buildreqs-bootstrap "$(grep -cE '^ +[A-Za-z0-9_.+-]+(:[a-z]+)?=localhost@bootstrap:fc45/' "$SCRATCH/poll.out" || true)"
     say buildreqs-bash "$(grep -m1 -E '^ +bash=localhost@bootstrap:fc45/' "$SCRATCH/poll.out" | tr -s ' ' || true)"
+    say buildreqs-devel "$(grep -cE '^ +[A-Za-z0-9_.+-]+(:[a-z]+)?=localhost@bootstrap:fc45-devel/' "$SCRATCH/poll.out" || true)"
+    say buildreqs-gcc "$(grep -m1 -E '^ +gcc=localhost@bootstrap:' "$SCRATCH/poll.out" | tr -s ' ' || true)"
+    say buildreqs-glibc "$(grep -m1 -E '^ +glibc=localhost@bootstrap:' "$SCRATCH/poll.out" | tr -s ' ' || true)"
+    say buildreqs-glibc-devel "$(grep -m1 -E '^ +glibc-devel=localhost@bootstrap:' "$SCRATCH/poll.out" | tr -s ' ' || true)"
     say buildreqs-conary "$(grep -m1 -E '^ +conary=localhost@rmake:support/' "$SCRATCH/poll.out" | tr -s ' ' || true)"
 
     # the proxy is the TLS endpoint to the hosted repository: it logged the
@@ -518,6 +532,10 @@ if [ "$E2E_REPO" = hosted ]; then
     cmp -s "$SCRATCH/bootstrap.before" "$SCRATCH/bootstrap.after" ||
         die "$BOOTSTRAP_LABEL changed during the run"
     say bootstrap unchanged
+    group_snapshot "$SCRATCH/group.after" 2> /dev/null || die "cannot list group-bootstrap again"
+    cmp -s "$SCRATCH/group.before" "$SCRATCH/group.after" ||
+        die "group-bootstrap changed during the run"
+    say group-bootstrap unchanged
 else
     repo_conary rq hello --labels --install-label localhost@rmake:e2e > "$SCRATCH/rq.out"
     cat "$SCRATCH/rq.out" >&2
