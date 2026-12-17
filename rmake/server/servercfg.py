@@ -193,6 +193,9 @@ class rMakeConfiguration(rMakeBuilderConfiguration):
     proxyUrl          = (CfgString, 'http://LOCAL:7778') # local here means
                                                          # managed by rMake
     reposUrl          = (CfgString, 'http://LOCAL:7777')
+    # Upstream "host[:port]" entries the internal proxy may contact besides
+    # the rMake repository itself (see proxyAllowedUpstreams in conary).
+    proxyAllowedUpstreams = (CfgList(CfgString), [])
     reposName         = socket.gethostname()
     sslCertPath       = (CfgPath, '/srv/rmake/certs/rmake-server-cert.pem')
     reposUser         = CfgUserInfo
@@ -375,10 +378,29 @@ class rMakeConfiguration(rMakeBuilderConfiguration):
         return self.getUrlInfo(self.reposUrl)
 
     def isExternalProxy(self):
-        return self.proxyUrl and self.getProxyInfo()[0] != 'LOCAL'
+        return bool(self.proxyUrl) and self.getProxyInfo()[0] != 'LOCAL'
 
     def isExternalRepos(self):
         return self.getReposInfo()[0] != 'LOCAL'
+
+    def getProxyUpstreams(self):
+        """Hosts the proxy may contact: the rMake repository plus the
+        proxyAllowedUpstreams entries."""
+        upstreams = []
+        for url in (self.reposUrl, self.getRepositoryUrl()):
+            parts = urllib.parse.urlsplit(url)
+            if not parts.hostname or parts.hostname == 'local':
+                continue
+            entry = parts.hostname
+            if ':' in entry:
+                entry = '[%s]' % entry
+            if parts.port:
+                entry = '%s:%d' % (entry, parts.port)
+            if entry not in upstreams:
+                upstreams.append(entry)
+        upstreams.extend(x for x in self.proxyAllowedUpstreams
+                         if x not in upstreams)
+        return upstreams
 
     def getProxyUrl(self):
         if not self.proxyUrl:

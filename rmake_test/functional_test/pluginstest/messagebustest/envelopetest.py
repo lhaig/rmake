@@ -21,16 +21,16 @@ from rmake_test import rmakehelp
 import io
 import unittest
 
-testFrozenLead1 = '\xbe\xeb\xab\xba\x04\x00\x00\x00\00\00\00\00\00\x00\x00\x02\x00\x01\x05\x00\x04\x00\x01\xe2@\x06\x00\x04\x00\x12\xd6\x87'
+testFrozenLead1 = b'\xbe\xeb\xab\xba\x04\x00\x00\x00\00\00\00\00\00\x00\x00\x02\x00\x01\x05\x00\x04\x00\x01\xe2@\x06\x00\x04\x00\x12\xd6\x87'
 
-testFrozenLead2 = 'this is a bad lead that will miserably fail'
+testFrozenLead2 = b'this is a bad lead that will miserably fail'
 
-testFrozenHeader1 = 'content-type: binary/xml\n'
+testFrozenHeader1 = b'content-type: binary/xml\n'
 
-testFrozenMessage1 = '\xbe\xeb\xab\xba\x04\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x01\x05\x00\x04\x00\x00\x00(\x06\x00\x04\x00\x00\x00\x16content-type: application/octect-stream\nThis is a test message'
+testFrozenMessage1 = b'\xbe\xeb\xab\xba\x04\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x01\x05\x00\x04\x00\x00\x00(\x06\x00\x04\x00\x00\x00\x16content-type: application/octect-stream\nThis is a test message'
 
-testFrozenMessage2 = "\xbe\xeb\xab\xba\x04\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x01\x05\x00\x04\x00\x00\x00'\x06\x00\x04\x00\x00\x00\x17content-type: application/binary-stuff\nFirst line\nSecond line\n"
-testPayload1 = "This is a test message"
+testFrozenMessage2 = b"\xbe\xeb\xab\xba\x04\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x01\x05\x00\x04\x00\x00\x00'\x06\x00\x04\x00\x00\x00\x17content-type: application/binary-stuff\nFirst line\nSecond line\n"
+testPayload1 = b"This is a test message"
 
 class EnvelopeTest(rmakehelp.RmakeHelper):
 
@@ -63,8 +63,8 @@ class EnvelopeTest(rmakehelp.RmakeHelper):
         self.assertEqual(ff['content-type'], "binary/xml")
 
     def testLeadChunkedThaw(self):
-        s1 = io.StringIO(testFrozenLead1[:10])
-        s2 = io.StringIO(testFrozenLead1[10:])
+        s1 = io.BytesIO(testFrozenLead1[:10])
+        s2 = io.BytesIO(testFrozenLead1[10:])
 
         f = envelope.PLead()
         self.assertFalse(f.thawFromStream(s1.read))
@@ -80,8 +80,8 @@ class EnvelopeTest(rmakehelp.RmakeHelper):
     def testMessageThawLead(self):
         m = envelope.Envelope()
 
-        s1 = io.StringIO(testFrozenLead1[:10])
-        s2 = io.StringIO(testFrozenLead1[10:])
+        s1 = io.BytesIO(testFrozenLead1[:10])
+        s2 = io.BytesIO(testFrozenLead1[10:])
 
         self.assertFalse(m.thawLead(s1.read))
         self.assertTrue(m.thawLead(s2.read))
@@ -91,15 +91,15 @@ class EnvelopeTest(rmakehelp.RmakeHelper):
 
         m.setHeaderSize(len(testFrozenHeader1))
 
-        s1 = io.StringIO(testFrozenHeader1[:4])
-        s2 = io.StringIO(testFrozenHeader1[4:])
+        s1 = io.BytesIO(testFrozenHeader1[:4])
+        s2 = io.BytesIO(testFrozenHeader1[4:])
 
         self.assertFalse(m.thawHeader(s1.read))
         self.assertTrue(m.thawHeader(s2.read))
 
     def testMessageFreezeBasic(self):
         m = envelope.Envelope()
-        payloadStream = io.StringIO(testPayload1)
+        payloadStream = io.BytesIO(testPayload1)
 
         m.setPayloadStream(payloadStream)
         m.setPayloadSize(len(testPayload1))
@@ -111,7 +111,7 @@ class EnvelopeTest(rmakehelp.RmakeHelper):
 
     def testMessageThawBasic(self):
         m = envelope.Envelope()
-        s = io.StringIO(testFrozenMessage1)
+        s = io.BytesIO(testFrozenMessage1)
         xx = m.thawFromStream(s.read, blocking=True)
 
         ss = m.getPayloadStream()
@@ -132,7 +132,7 @@ class EnvelopeTest(rmakehelp.RmakeHelper):
                 return self.stream.read(toread)
 
         m = envelope.Envelope()
-        s = io.StringIO(testFrozenMessage1)
+        s = io.BytesIO(testFrozenMessage1)
 
         cs = ChunkedReadStream(s)
         m.thawFromStream(cs.read, blocking=True)
@@ -192,7 +192,7 @@ class EnvelopeTest(rmakehelp.RmakeHelper):
         m = envelope.Envelope()
         m.setContentType("text/foobared")
 
-        stream = io.StringIO()
+        stream = io.BytesIO()
         m.freezeToStream(stream.write)
 
         stream.seek(0)
@@ -206,8 +206,8 @@ class EnvelopeTest(rmakehelp.RmakeHelper):
         ct = "application/binary-stuff"
         m.setContentType(ct)
 
-        line1 = "First line\n"
-        line2 = "Second line\n"
+        line1 = b"First line\n"
+        line2 = b"Second line\n"
 
         m.write(line1)
         m.write(line2)
@@ -221,8 +221,8 @@ class EnvelopeTest(rmakehelp.RmakeHelper):
         ct = "application/binary-stuff"
         m.setContentType(ct)
 
-        line1 = "First line\n"
-        line2 = "Second line\n"
+        line1 = b"First line\n"
+        line2 = b"Second line\n"
 
         m.write(line1)
         self.assertEqual(m.tell(), len(line1))
@@ -254,16 +254,16 @@ class EnvelopeTest(rmakehelp.RmakeHelper):
         ct = "application/binary-stuff"
         m.setContentType(ct)
 
-        line1 = "First line\n"
-        line2 = "Second line\n"
+        line1 = b"First line\n"
+        line2 = b"Second line\n"
         m.write(line1)
         m.write(line2)
         data = m.freeze()
         # read in bytes one at a time.
         m = envelope.Envelope()
         for i in range(0, len(data)):
-            stream = io.StringIO()
-            stream.write(data[i])
+            stream = io.BytesIO()
+            stream.write(data[i:i + 1])
             stream.seek(0)
             complete = m.thawFromStream(stream.read)
             if complete:
@@ -277,15 +277,15 @@ class EnvelopeTest(rmakehelp.RmakeHelper):
         ct = "application/binary-stuff"
         m.setContentType(ct)
 
-        line1 = "First line\n"
-        line2 = "Second line\n"
+        line1 = b"First line\n"
+        line2 = b"Second line\n"
         m.write(line1)
         m.write(line2)
         data = m.freeze()
 
-        outStream = io.StringIO()
+        outStream = io.BytesIO()
         def writeone(data):
-            outStream.write(data[0])
+            outStream.write(data[:1])
             return 1
         for i in range(0, len(data)):
             complete = m.freezeToStream(writeone)
@@ -304,21 +304,21 @@ class EnvelopeTest(rmakehelp.RmakeHelper):
         ct = "application/binary-stuff"
         m.setContentType(ct)
 
-        line1 = "First line\n"
-        line2 = "Second line\n"
+        line1 = b"First line\n"
+        line2 = b"Second line\n"
         m.write(line1)
         m.write(line2)
         writer1 = m.getWriter()
         writer2 = m.getWriter()
         data = m.freeze()
 
-        outStream1 = io.StringIO()
-        outStream2 = io.StringIO()
+        outStream1 = io.BytesIO()
+        outStream2 = io.BytesIO()
         def writeone(data):
-            outStream1.write(data[0])
+            outStream1.write(data[:1])
             return 1
         def writeone2(data):
-            outStream2.write(data[0])
+            outStream2.write(data[:1])
             return 1
 
         writer1Complete = False

@@ -42,47 +42,25 @@ class RMakeTest(rmakehelp.RmakeHelper):
 
 
         self.openRmakeRepository()
-        uri = 'unix://%s/socket' % self.rootDir
-        srv = server.rMakeServer(#None,
-                uri,
-                self.rmakeCfg,
-                None, quiet=True)
         self.buildCfg.uuid = self.genUUID('foo')
         self.buildCfg.strictMode = True
-        #client = server.rMakeClient(srv)
-        #client = server.rMakeClient('http://localhost:60005')
-        rmakeClient = client.rMakeClient(uri)
-        pid = os.fork()
-        if pid:
-            srv._close()
-            try:
-                helper = self.getRmakeHelper(rmakeClient.uri)
-                troveSpec = '%s=%s[%s]' % trv.getNameVersionFlavor()
-                jobId = self.discardOutput(helper.buildTroves, [troveSpec])
-                buildCfg = rmakeClient.getJobConfig(jobId)
-                self.assertEqual(buildCfg.buildTroveSpecs, 
-                                  [cmdline.parseTroveSpec(troveSpec)])
-                for i in range(0, 1000):
-                    job = rmakeClient.getJob(jobId)
-                    if job.isFinished():
-                        break
-                    time.sleep(1)
-                # make sure a trove can actually be found
-                if job.isFailed():
-                    raise RuntimeError('Job Failed: %s' % job.getFailureReason())
-                repos.findTrove(None, ('testcase', 'rmakehost@local:linux', None),
-                                self.buildCfg.flavor)
-            finally:
-                os.kill(pid, signal.SIGTERM)
-                self.waitThenKill(pid)
-        else:
-            try:
-                sys.stdin = open('/dev/null')
-                lf = logfile.LogFile(self.rootDir + '/srv.log')
-                lf.redirectOutput()
-                srv.serve_forever()
-            finally:
-                os._exit(1)
+        rmakeClient = self.startRmakeServer(protocol='unix')
+        helper = self.getRmakeHelper(rmakeClient.uri)
+        troveSpec = '%s=%s[%s]' % trv.getNameVersionFlavor()
+        jobId = self.discardOutput(helper.buildTroves, [troveSpec])
+        buildCfg = rmakeClient.getJobConfig(jobId)
+        self.assertEqual(buildCfg.buildTroveSpecs,
+                         [cmdline.parseTroveSpec(troveSpec)])
+        for i in range(0, 1000):
+            job = rmakeClient.getJob(jobId)
+            if job.isFinished():
+                break
+            time.sleep(1)
+        # make sure a trove can actually be found
+        if job.isFailed():
+            raise RuntimeError('Job Failed: %s' % job.getFailureReason())
+        repos.findTrove(None, ('testcase', 'rmakehost@local:linux', None),
+                        self.buildCfg.flavor)
 
     def testExternalServer(self):
         # test committing and cooking into an external server and then
@@ -148,45 +126,24 @@ buildFlavor !ssl
         self.writeFile(self.workDir + '/config', config)
         self.buildCfg.read(self.workDir + '/config')
 
-        uri = 'unix://%s/socket' % self.rootDir
         self.buildCfg.strictMode = True
-        srv = server.rMakeServer(#None,
-                    uri,
-                    self.rmakeCfg,
-                    None, quiet=True)
-
-        rmakeClient = client.rMakeClient(uri)
-
-        pid = os.fork()
-        if pid:
-            srv._close()
-            try:
-                helper = self.getRmakeHelper(rmakeClient.uri)
-                troveSpec = '%s=%s[%s]' % trv.getNameVersionFlavor()
-                troveSpec2 = '%s=%s[%s]{nossl}' % trv.getNameVersionFlavor()
-                jobId = helper.buildTroves([troveSpec, troveSpec2])
-                buildCfg = rmakeClient.getJobConfig(jobId)
-                self.assertEqual(buildCfg.buildTroveSpecs, [cmdline.parseTroveSpec(troveSpec)])
-                helper.waitForJob(jobId)
-                job = helper.getJob(jobId)
-                # make sure a trove can actually be found
-                if job.isFailed():
-                    raise RuntimeError('Job Failed: %s' % job.getFailureReason())
-                trvs = job.findTrovesWithContext(None, 
-                                        [('testcase:source', None, None, None)])
-                assert(len(trvs) == 1)
-                self.assertEqual(len(list(trvs.values())[0]), 2)
-            finally:
-                os.kill(pid, signal.SIGTERM)
-                self.waitThenKill(pid)
-        else:
-            try:
-                sys.stdin = open('/dev/null')
-                lf = logfile.LogFile(self.rootDir + '/srv.log')
-                lf.redirectOutput()
-                srv.serve_forever()
-            finally:
-                os._exit(1)
+        rmakeClient = self.startRmakeServer(protocol='unix')
+        helper = self.getRmakeHelper(rmakeClient.uri)
+        troveSpec = '%s=%s[%s]' % trv.getNameVersionFlavor()
+        troveSpec2 = '%s=%s[%s]{nossl}' % trv.getNameVersionFlavor()
+        jobId = helper.buildTroves([troveSpec, troveSpec2])
+        buildCfg = rmakeClient.getJobConfig(jobId)
+        self.assertEqual(buildCfg.buildTroveSpecs,
+                         [cmdline.parseTroveSpec(troveSpec)])
+        helper.waitForJob(jobId)
+        job = helper.getJob(jobId)
+        # make sure a trove can actually be found
+        if job.isFailed():
+            raise RuntimeError('Job Failed: %s' % job.getFailureReason())
+        trvs = job.findTrovesWithContext(None,
+                                         [('testcase:source', None, None, None)])
+        assert(len(trvs) == 1)
+        self.assertEqual(len(list(trvs.values())[0]), 2)
 
 basicRecipe = """\
 class TestRecipe(PackageRecipe):

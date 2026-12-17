@@ -94,6 +94,9 @@ Directory to create lockfile in; default is /var/lock/rmake
 .B proxyUrl
 Location of the proxy to use for rmake; default is http://LOCAL:7778.  The LOCAL part is a keyword stating that rMake should manage this proxy by starting it up and shutting it down along with the rMake server, if the value is changed to localhost, rMake will not manage this proxy.
 .TP 4
+.B proxyAllowedUpstreams
+Upstream repositories, as host[:port] entries, that the rMake-managed proxy may contact besides the rMake repository. Conary's proxy refuses every other upstream, so list the repositories builds pull from here; default is empty.
+.TP 4
 .TP 4
 .B reposName
 Name of the internal repository; default is based on the current hostname.

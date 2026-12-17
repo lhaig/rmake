@@ -371,7 +371,8 @@ and check the log file at %s for detailed diagnostics.
             os._exit(70)
 
     def _startProxy(self):
-        if self.cfg.isExternalProxy():
+        if not self.cfg.proxyUrl or self.cfg.isExternalProxy():
+            # no proxy configured, or one that rMake does not manage
             return
         pid = self._fork('proxy', close=True,
                 criticalLogPath=self.cfg.getProxyLogPath())
@@ -486,8 +487,10 @@ and check the log file at %s for detailed diagnostics.
             timeout = 0.1
         else:
             # Otherwise when a new job is queued an event will arrive from the
-            # nodeclient, so sleeping longer is okay.
-            timeout = 10.0
+            # nodeclient, so sleeping longer is okay.  Python 3 restarts the
+            # wait after a signal, so keep it short enough that a shutdown
+            # request is noticed promptly.
+            timeout = 1.0
         self.nodeClient.poll(timeout=timeout, maxIterations=1)
 
     # Job processing

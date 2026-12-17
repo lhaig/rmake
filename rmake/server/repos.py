@@ -34,8 +34,8 @@ import time
 import os
 
 from conary import conarycfg
-from conary import conaryclient
 from conary import dbstore
+from conary.repository import netclient
 from conary.lib import log, util
 from conary.repository.netrepos.netserver import NetworkRepositoryServer
 from conary.repository.errors import UserNotFound
@@ -59,6 +59,31 @@ from rmake.server import servercfg
 
 conaryDir = sys.modules['conary'].__path__[0]
 
+def makeRepositoryConfig(cfg):
+    """Build the conary ServerConfig for rMake's internal repository."""
+    serverConfig = os.path.join(cfg.getReposDir(), 'serverrc')
+    if os.path.exists(serverConfig):
+        os.unlink(serverConfig)
+    serverCfg = server.ServerConfig(os.path.join(cfg.getReposDir(), 'serverrc'))
+    serverCfg.repositoryDB = ('sqlite', cfg.getReposDbPath())
+    # contentsDir is a CfgContentStore, so it has to go through the parser
+    serverCfg.configKey('contentsDir', cfg.getContentsPath())
+    serverCfg.port = cfg.getReposInfo()[1]
+    serverCfg.configKey('serverName', cfg.reposName) # this works with either
+                                                     # 1.0.16 or 1.0.17+
+    serverCfg.logFile = cfg.getReposDir() + '/repos.log'
+    serverCfg.logFile = None
+
+    # Transfer SSL settings from rMake config object
+    if hasattr(server, 'SSL') and server.SSL:
+        # The server supports starting in SSL mode
+        serverCfg.useSSL = cfg.reposRequiresSsl()
+        serverCfg.sslCert = cfg.sslCertPath
+        serverCfg.sslKey = cfg.sslCertPath
+    elif cfg.reposRequiresSsl():
+        raise errors.RmakeError('Tried to start repository at %s, but missing ssl server library: Please install m2crypto' % (cfg.getRepositoryUrl(),))
+    return serverCfg
+
 def startRepository(cfg, fork = True, logger=None):
     global conaryDir
     baseDir = cfg.serverDir
@@ -78,26 +103,7 @@ def startRepository(cfg, fork = True, logger=None):
             os.chmod(reposDir + '/password', 0o700)
         cfg.reposUser.addServerGlob(cfg.reposName, 'rmake', password)
 
-    serverConfig = os.path.join(cfg.getReposDir(), 'serverrc')
-    if os.path.exists(serverConfig):
-        os.unlink(serverConfig)
-    serverCfg = server.ServerConfig(os.path.join(cfg.getReposDir(), 'serverrc'))
-    serverCfg.repositoryDB = ('sqlite', cfg.getReposDbPath())
-    serverCfg.contentsDir = cfg.getContentsPath()
-    serverCfg.port = cfg.getReposInfo()[1]
-    serverCfg.configKey('serverName', cfg.reposName) # this works with either
-                                                     # 1.0.16 or 1.0.17+
-    serverCfg.logFile = cfg.getReposDir() + '/repos.log'
-    serverCfg.logFile = None
-
-    # Transfer SSL settings from rMake config object
-    if hasattr(server, 'SSL') and server.SSL:
-        # The server supports starting in SSL mode
-        serverCfg.useSSL = cfg.reposRequiresSsl()
-        serverCfg.sslCert = cfg.sslCertPath
-        serverCfg.sslKey = cfg.sslCertPath
-    elif cfg.reposRequiresSsl():
-        raise errors.RmakeError('Tried to start repository at %s, but missing ssl server library: Please install m2crypto' % (cfg.getRepositoryUrl(),))
+    serverCfg = makeRepositoryConfig(cfg)
 
     (driver, database) = serverCfg.repositoryDB
     db = dbstore.connect(database, driver)
@@ -161,6 +167,7 @@ def startProxy(cfg, fork = True, logger=None):
     serverCfg.proxyDB = ('sqlite', cfg.getProxyPath())
     serverCfg.changesetCacheDir = cfg.getProxyChangesetPath()
     serverCfg.proxyContentsDir = cfg.getProxyContentsPath()
+    serverCfg.proxyAllowedUpstreams = cfg.getProxyUpstreams()
     serverCfg.port = proxyPort
     serverCfg.logFile = None
 
@@ -214,15 +221,19 @@ def pingServer(cfg, proxyUrl=None):
             conaryCfg.conaryProxy['http'] = proxyUrl
             conaryCfg.conaryProxy['https'] = proxyUrl
 
-    repos = conaryclient.ConaryClient(conaryCfg).getRepos()
+    # Only the repository is needed; ConaryClient would also open the local
+    # conary database, which may not exist on a build server.
+    repos = netclient.NetworkRepositoryClient(conaryCfg)
+    lastErr = None
     for i in range(0,20000):
         try:
             repos.c[cfg.reposName].checkVersion()
         except Exception as err:
+            lastErr = err
             time.sleep(.1)
         else:
             return True
-    raise
+    raise lastErr
 
 def killServer(*pids):
     for pid in pids:

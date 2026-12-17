@@ -162,7 +162,9 @@ class MessageBus(apirpc.ApiServer):
         return bool([ x for x in self._sessions.values() 
                       if x and x.writable()])
 
-    def handleRequestIfReady(self, sleepTime=None):
+    def handleRequestIfReady(self, sleepTime=1.0):
+        # Never block forever: Python 3 restarts poll() after a signal, so a
+        # SIGTERM would not be noticed until the next message arrived.
         asyncore.poll2(timeout=sleepTime, map=self._map)
 
     def serve_once(self):

@@ -496,22 +496,22 @@ class rMakeChroot(ConaryBasedChroot):
         self.createRmakeUsers()
 
     def createConaryRc(self):
-        conaryrc = None
         try:
             if self.canChroot(): # then we will be chrooting into this dir
-                conaryrc = open('%s/etc/conaryrc.prechroot' % self.cfg.root, 'w')
+                path = '%s/etc/conaryrc.prechroot' % self.cfg.root
                 oldroot = self.cfg.root
-                self.cfg.root = '/'
-                try:
-                    self.cfg.storeConaryCfg(conaryrc)
-                finally:
-                    self.cfg.root = oldroot
+                with open(path, 'w') as conaryrc:
+                    self.cfg.root = '/'
+                    try:
+                        self.cfg.storeConaryCfg(conaryrc)
+                    finally:
+                        self.cfg.root = oldroot
             else:
-                conaryrc = open('%s/etc/conaryrc.rmake' % self.cfg.root, 'w')
-                self.cfg.storeConaryCfg(conaryrc)
+                path = '%s/etc/conaryrc.rmake' % self.cfg.root
+                with open(path, 'w') as conaryrc:
+                    self.cfg.storeConaryCfg(conaryrc)
         except Exception as msg:
             self.logger.error("Error writing conaryrc: %s", msg)
-        conaryrc.close()
 
     def createRmakeUsers(self):
         """Copy passwd/group entries for rmake and rmake-chroot into the chroot.
@@ -531,7 +531,11 @@ class rMakeChroot(ConaryBasedChroot):
             print(":".join(str(x) == name and root_name or str(x) for x in grpdata), file=group)
 
     def canChroot(self):
-        return (pwd.getpwnam(constants.rmakeUser).pw_uid == os.getuid())
+        try:
+            return (pwd.getpwnam(constants.rmakeUser).pw_uid == os.getuid())
+        except KeyError:
+            # no rmake user on this system, so there is nothing to chroot as
+            return False
 
     def _lock(self, root, mode):
         if not self.lockFile:

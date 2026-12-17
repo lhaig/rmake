@@ -22,6 +22,7 @@ framework.
 
 import base64
 import urllib.parse
+import xmlrpc.client
 from http.client import HTTPConnection
 
 from rmake.lib import xmlrpc_null
@@ -365,21 +366,31 @@ class HTTPTransport(Transport):
 class ShimTransport(Transport):
     def __init__(self, **kwargs):
         self._response = None
+        # Like XMLRPCResponseHandler.ok: whether the last call succeeded.
+        # The server commits or rolls back its database based on this.
+        self.ok = None
 
     def request(self, address, request_body):
         params, method = self.parse_request(request_body)
         address.server._dispatch(method, (None, self, params))
         return self._response
 
+    def _setResponse(self, response):
+        self._response = response
+        if isinstance(response, xmlrpc.client.Fault):
+            self.ok = False
+        else:
+            self.ok = response[0]
+
     # Callbacks from server dispatcher
     def forkResponseFn(self, _forkFn, fn, *args, **kwargs):
-        self._response = fn(*args, **kwargs)
+        self._setResponse(fn(*args, **kwargs))
 
     def callResponseFn(self, fn, *args, **kwargs):
-        self._response = fn(*args, **kwargs)
+        self._setResponse(fn(*args, **kwargs))
 
     def sendResponse(self, response):
-        self._response = response
+        self._setResponse(response)
 
 
 class UnixDomainHTTPTransport(HTTPTransport):

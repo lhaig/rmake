@@ -58,6 +58,7 @@ from rmake.lib import logger
 from rmake.lib import subscriber
 from rmake.lib.rpcproxy import ShimAddress
 from rmake.server import client
+from rmake.server import daemon
 from rmake.server import repos
 from rmake.server import server
 from rmake.server import servercfg
@@ -262,6 +263,8 @@ class RmakeHelper(rephelp.RepositoryHelper, PluginTest):
         cfg.lockDir = self.cfg.root + cfg.lockDir
 
         cfg.setServerName('rmakehost')
+        # the proxy fronts the test repositories, which listen on local ports
+        cfg.proxyAllowedUpstreams = ['localhost:*', '127.0.0.1:*']
 
         self.rmakeCfg = cfg
         if self.proxy:
@@ -301,8 +304,32 @@ class RmakeHelper(rephelp.RepositoryHelper, PluginTest):
         self.mockRbuilder = None
 
     def stopRmakeServer(self):
-        self._kill(self.rmakeServerPid, useCoverage=False)
-        self.rmakeServerPid = None
+        """Stop the server and everything it forked.
+
+        SIGTERM lets RmakeServerProc shut its children down; the process
+        group (see startRmakeServer) is then swept so that nothing, e.g. a
+        gunicorn master, outlives the test.
+        """
+        pid, self.rmakeServerPid = self.rmakeServerPid, None
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except OSError as err:
+            if err.errno != errno.ESRCH:
+                raise
+        try:
+            try:
+                self.waitThenKill(pid)
+            except RuntimeError:
+                # waitThenKill SIGKILLed it; the sweep below reaps the rest
+                pass
+            except ChildProcessError:
+                pass # already reaped (checkRmakeServer)
+        finally:
+            try:
+                os.killpg(pid, signal.SIGKILL)
+            except OSError as err:
+                if err.errno != errno.ESRCH:
+                    raise
 
     def waitThenKill(self, pid, timeout=20, mySignal=signal.SIGTERM):
         remaining = timeout
@@ -314,7 +341,7 @@ class RmakeHelper(rephelp.RepositoryHelper, PluginTest):
             time.sleep(0.1)
             remaining = current + timeout - time.time()
         os.kill(pid, mySignal)
-        if signal != signal.SIGKILL:
+        if mySignal != signal.SIGKILL:
             self.waitThenKill(pid=pid, mySignal=signal.SIGKILL)
             raise RuntimeError('child pid %s did not die!' % pid)
         else:
@@ -353,7 +380,8 @@ class RmakeHelper(rephelp.RepositoryHelper, PluginTest):
             os.remove(self.pidfile)
         else:
             pids = []
-        rephelp.RepositoryHelper.tearDown(self)
+        # Stop the servers while their directories still exist; the repository
+        # teardown removes them.
         if self.rmakeServerPid:
             # need to have it kill child processes
             self.stopRmakeServer()
@@ -368,6 +396,7 @@ class RmakeHelper(rephelp.RepositoryHelper, PluginTest):
 
         for nodeId in list(self.nodes.keys()):
             self.stopNode(nodeId)
+        rephelp.RepositoryHelper.tearDown(self)
         logger.shutdown()
 
         undead = []
@@ -480,7 +509,7 @@ class RmakeHelper(rephelp.RepositoryHelper, PluginTest):
         try:
             pidFound, status = os.waitpid(self.rmakeServerPid, os.WNOHANG)
         except OSError as err:
-            if err == errno.ESEARCH:
+            if err.errno == errno.ESRCH:
                 died = 'Pid already dead.'
             else:
                 raise
@@ -556,7 +585,9 @@ class RmakeHelper(rephelp.RepositoryHelper, PluginTest):
         else:
             rmakeCfg = self.rmakeCfg
             buildCfg = self.buildCfg
-        self.rmakeCfg.rmakeUrl = uri
+        # rmakeUrl is a list option; the cfg the server uses must carry it
+        self.rmakeCfg.rmakeUrl = [uri]
+        rmakeCfg.rmakeUrl = [uri]
         if protocol != 'unix':
             protocol, host = urllib.parse.splittype(uri)
             host, rest = urllib.parse.splithost(host)
@@ -584,13 +615,18 @@ class RmakeHelper(rephelp.RepositoryHelper, PluginTest):
                 return rmakeClient
         else:
             try:
+                # own process group, so stopRmakeServer can sweep it
+                os.setpgrp()
                 log.setVerbosity(log.DEBUG)
                 logFile = logfile.LogFile(self.rmakeCfg.logDir + '/rmake-out.log')
                 logFile.redirectOutput()
-                rmakeServer = server.rMakeServer(uri, rmakeCfg, None, None,
-                                                 pluginMgr=self.pluginMgr)
-                signal.signal(signal.SIGTERM, rmakeServer._signalHandler)
-                signal.signal(signal.SIGINT, rmakeServer._signalHandler)
+                # gunicorn reloads its config through the daemon framework,
+                # which would parse the test runner's argv.
+                daemon.rMakeDaemon.reloadConfig = staticmethod(
+                        lambda: rmakeCfg)
+                serverLogger = server.ServerLogger('rmake-server')
+                rmakeServer = daemon.RmakeServerProc(rmakeCfg, self.pluginMgr,
+                        logger=serverLogger)
                 rmakeServer.serve_forever()
                 os._exit(0)
             except BaseException:
@@ -608,7 +644,7 @@ class RmakeHelper(rephelp.RepositoryHelper, PluginTest):
                 nodeCfg[item] = value
             nodeCfg.buildFlavors = [deps.parseFlavor('is:x86')]
             nodeCfg.loadThreshold = 10
-        nodeCfg.rmakeUrl = self.rmakeCfg.getServerUri()
+        nodeCfg.rmakeUrl = self.rmakeCfg.getServerUris()[0]
         if port:
             nodeCfg.messageBusHost = None
             nodeCfg.messageBusPort = port
@@ -730,8 +766,9 @@ class RmakeHelper(rephelp.RepositoryHelper, PluginTest):
 
     def getRmakeHelper(self, uri=None, rmakeCfg=None, buildCfg=None):
         if uri is None:
-            uri = ShimAddress(server.rMakeServer(None, self.rmakeCfg, None,
-                quiet=True))
+            serverLogger = server.ServerLogger('rmake-server-shim')
+            serverLogger.setQuietMode()
+            uri = ShimAddress(server.rMakeServer(self.rmakeCfg, serverLogger))
         if rmakeCfg is None:
             rmakeCfg = self.rmakeCfg
         if buildCfg is None:
@@ -879,7 +916,7 @@ class RmakeHelper(rephelp.RepositoryHelper, PluginTest):
         troveSpecs = jobConfig.buildTroveSpecs
         client = conaryclient.ConaryClient(jobConfig)
         jobConfig.reposName = self.rmakeCfg.reposName
-        jobConfig.rmakeUrl = self.rmakeCfg.getServerUri()
+        jobConfig.rmakeUrl = self.rmakeCfg.getServerUris()[0]
         troveTups = buildcmd.getTrovesToBuild(jobConfig, client, troveSpecs)
         return self.newJob(buildConfig=jobConfig, *troveTups)
 

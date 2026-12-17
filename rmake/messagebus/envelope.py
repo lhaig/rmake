@@ -475,7 +475,9 @@ class Envelope(object):
         return self._payloadStream.tell()
 
     def truncate(self, size=None):
-        if size:
-            self._payloadStream.truncate(size)
-        else:
-            self._payloadStream.truncate()
+        # Like Python 2's StringIO, leave the position at the new end.
+        if not size:
+            size = self._payloadStream.tell()
+        self._payloadStream.truncate(size)
+        self._payloadStream.seek(size)
+        self._lead.msgPayloadSize.set(self._payloadStream.getbuffer().nbytes)

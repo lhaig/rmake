@@ -246,6 +246,7 @@ class _SessionClient(asyncore.dispatcher):
         except socket.error as err:
             if err.args[0] != errno.ECONNREFUSED:
                 raise
+            refused = err
         if self.connectionTimeout == -1:
             time.sleep(1)
             return
@@ -254,7 +255,7 @@ class _SessionClient(asyncore.dispatcher):
         if timeLeft <= 0:
             if self.connectionTimeout:
                 self.logger.error('Could not connect.  Giving up.')
-            raise
+            raise refused
         else:
             self.logger.warning(
                 'Could not connect.  Retrying for %s more seconds' % int(timeLeft))

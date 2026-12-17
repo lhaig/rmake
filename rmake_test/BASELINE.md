@@ -239,3 +239,135 @@ Fixes behind the 11 unit tests:
 - querytest.testDisplaySettings: real rMake defect. `rmake/cmdline/query.py`
   bound `out=sys.stdout` at import time, ignoring later redirection. The
   defaults are now `None`, resolved to `sys.stdout` at call time.
+
+## After 6.5a
+
+Task 6.5a (functional harness and server start-up). Re-run of `baseline.sh`
+once, same environment as above (rmake HEAD 66e055b plus uncommitted
+6.2-6.5a changes). No Conary production change.
+
+Totals: 371 ids: 199 passed, 149 failed, 22 skipped, 1 error as primary
+outcomes (was 142 / 207 / 22 / 0 after 6.3). The one error is a teardown error
+in `workertest.rootfactorytest` (`OSError: [Errno 9] Bad file descriptor`,
+cause E below). No `pids ... were not dead` teardown errors, and no leftover
+processes after a run: `stopRmakeServer` now SIGTERMs the server and sweeps its
+process group.
+
+Causes A, B and C are gone from the re-run. Greps over the JUnit XML find none
+of: `unexpected keyword argument 'pluginMgr'`, `getServerUri`,
+`too many values to unpack`, `No active exception to reraise`,
+`'NoneType' object has no attribute 'close'`, `no attribute 'repos'`.
+`unexpected keyword argument 'quiet'` still appeared in rmaketest (testBasic,
+testMultipleContexts: the tests built `rMakeServer(uri, cfg, None, quiet=True)`
+themselves); both tests were ported to `startRmakeServer(protocol='unix')`
+after the run and now fail later (see G). Their acceptance rests on a
+targeted re-run of rmaketest, not the full baseline: no `quiet`, `pluginMgr`,
+`getServerUri`, unpack or reraise signature; testBasic times out (I),
+testExternalServer fails on `UserInformation.remove`, testMultipleContexts on
+ECONNREFUSED. envelopetest: 15 passed.
+
+Per-module changes (passed, compared with the 6.2 table above): authtest
+0 -> 2; envelopetest 1 -> 15; cmdlinetest.buildtest 2 -> 9; cmdlinetest.cmdlinetest
+18 -> 19 (6.3); committest 2 -> 3; querytest 1 -> 6; restarttest 0 -> 5;
+dephandlertest 25 -> 28; servertest 0 -> 3; cooktest 5 -> 6; resolvertest
+3 -> 6; multinodetest 0 -> 2; dispatchertest 0 -> 6; nodetest.commandtest
+0 -> 1. The message bus tests were already passing. Unit tests: 37 passed.
+rmake/py3tests: 68 passed, 1 skipped (root-only).
+
+### What fixed A, B and C (and what was found on the way)
+
+- B: `repos.startRepository` assigned a plain string to `contentsDir`, which is a
+  `CfgContentStore` (parsed form `('legacy', [path])`); now set with
+  `configKey`. The config builder is `repos.makeRepositoryConfig`.
+  `pingServer` opened the local conary database through `ConaryClient` (fails
+  with no `/var/lib/conarydb`) and ended with a bare `raise`; it now uses
+  `NetworkRepositoryClient` and re-raises the last error.
+- Conary's proxy refuses every upstream unless listed in
+  `proxyAllowedUpstreams`; rMake's own proxy ping hung for ever. New
+  `rMakeConfiguration.proxyAllowedUpstreams` (default empty) plus the rMake
+  repository host are written to the proxy config (`getProxyUpstreams`). The
+  test helper allows `localhost:*` and `127.0.0.1:*`. Operators must now list
+  the external repositories builds pull from (documented in rmake-server.8).
+- C: `busclient._connect` re-raises the refused error; envelopetest was a Python
+  2 test file (str payloads and frozen data) and was ported to bytes, the
+  production envelope was already bytes (only `Envelope.truncate` changed: it
+  now leaves the position at the new end and updates the payload size, as the
+  test expects); `createConaryRc` uses `with`
+  so a failed open is logged instead of masked, and `canChroot` is False when
+  there is no `rmake` user.
+- A: `rmakehelp.startRmakeServer` starts `daemon.RmakeServerProc` in its own
+  process group with `rmakeUrl = [uri]`; gunicorn's config reload is pointed
+  at the test cfg in the child only. `getRmakeHelper` builds
+  `rMakeServer(cfg, ServerLogger)`; `getServerUri` calls use
+  `getServerUris()[0]`. Helper bugs fixed: `waitThenKill` compared the
+  `signal` module, `checkRmakeServer` used `errno.ESEARCH`, and tearDown stopped
+  the servers after the repository teardown had deleted their directories (now
+  before).
+- Production start-up bugs the new helper exposed: `nodestore.getSlotCount`
+  (`max(None, 1)` when no node is active, killed the server main loop);
+  no-proxy config started a proxy that died (`_startProxy`, `isExternalProxy`);
+  blocking waits that Python 3 no longer interrupts on a signal (message bus
+  `poll2(timeout=None)`, dispatcher 10 s, server 10 s) made every shutdown take
+  the 20 s kill timeout, now 1 s; `procutil.getCpuInfo` raised `KeyError` on
+  aarch64 (no `cpu MHz` or `model name`), which stopped worker nodes from
+  starting; `ShimTransport` lacked `ok`, which `rMakeServer._dispatch` needs.
+
+py3tests added in rmake/py3tests: `test_internal_repos.py` (2),
+`test_busclient_connect.py` (1), `test_rootfactory_conaryrc.py` (3),
+`test_proxy_upstreams.py` (4), `test_server_startup.py` (5),
+`test_shim_transport.py` (3), `test_procutil_cpuinfo.py` (2). Functional tests
+used as the failing tests: envelopetest (14), authtest (2),
+committest/deletetest/stoptest/multinodetest start-up.
+
+### Next causes now visible
+
+G. Message bus not reachable from tests that do not start a server (about 30):
+`ConnectionRefusedError: [Errno 111] ECONNREFUSED` at
+`rmake/lib/_asyncore.py:connect` (22: buildertest 15, crosscompiletest,
+loadtrovestest, restarttest, rmaketest-style in-process builders) and
+`RuntimeError: Exception from server: ... ECONNREFUSED` at
+`multinode/server/subscriber.py:stopJob` (3: stoptest.testStopQueuedJob and two
+more). The tests build a `Builder` or a `getRmakeHelper()` shim server in the
+test process; in the merged architecture those talk to a message bus that the
+harness does not start. Needs a bus started by the helper (`startMessageBus`
+exists) and `messageBusPort` pointed at it.
+
+H. Tests written for the removed in-process server (about 25):
+`AttributeError: module 'rmake.build.subscriber' has no attribute
+'_RmakeServerPublisherProxy'` (5, committest, monitortest `_subscribeServer`),
+`ModuleNotFoundError: No module named 'rmake_plugins.multinode'` (2),
+`module 'rmake.build.builder' has no attribute 'EventHandler'` (2, now
+`builderproxy.EventHandler`), `cookTrove() got an unexpected keyword argument
+'builtTroves'` (2), `TypeError: rMakeServer.__init__() got an unexpected
+keyword argument 'quiet'` (rmaketest, ported afterwards), `'UserInformation'
+object has no attribute 'remove'` at `servercfg.setServerName` (rmaketest
+testExternalServer; conary's user list type changed).
+
+I. Builds that need a chroot or the rmake users (about 20): `KeyError:
+"getpwnam(): name not found: 'rmake'"` at `rootfactory.createRmakeUsers` (5) and
+`Failed: Timeout (>120.0s) from pytest-timeout` (9: servertest.testFailingJobs,
+committest.testCommitSource, buildtest.testCookBinaryGroup, rmaketest build
+tests). The container has no `rmake` and `rmake-chroot` users (Dockerfile
+change, needs approval) and no CAP_SYS_ADMIN outside `devenv/run-rmake`;
+`CookError ... buildcmd._getPathList` (8) is probably the same root cause.
+multinodetest tests that wait for a built job loop for ever without a chroot.
+
+J. Event and assertion mismatches once the server runs: `AssertionError`
+(9, nodetest.NodeTest2 testNodeServerFull and others), `assert False` (7,
+multinodetest.testMultinodeStartNodeLate and others), committest output text
+(`'\nCommitted ...' != ...`, 5), dephandlertest set comparisons (about 12,
+BuildTrove sets; x86 expectation on aarch64 for testLoadedSpecsRespectArch),
+`assert None` in servertest.testCollectChildren (3).
+
+K. Harness gaps still open (conary-owned): `mockClass() got an unexpected
+keyword argument 'mock_runInit'/'getCommandId'/'mockEnable'` (6, nodetest,
+commandtest), `testutils.sock_utils.findPorts` (2, apirpctest),
+`apache_server`.
+
+E (still open): `sys.exc_clear`, `copyfile() missing 1 required positional
+argument: 'dst'` (2, schematest.testMigrateAll), bytes/str in repocachetest
+(`assert b'hello world!\n' == 'hello world!\n'` x2, `string argument expected,
+got 'bytes'`), `encode() argument 'encoding' must be str, not None`
+(localrpctest), `string indices must be integers` (buildcfgtest.testSubscribe),
+`OSError: [Errno 9] Bad file descriptor` (3, rootfactorytest), recipeutiltest
+`IndexError` (4).

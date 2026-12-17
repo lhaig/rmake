@@ -137,7 +137,8 @@ class NodeStore(object):
         totalSlots = cu.execute(
                         """SELECT SUM(slots)
                            FROM Nodes WHERE active=1""").fetchone()[0]
-        return max(totalSlots, 1)
+        # SUM() is NULL when no node is active
+        return max(totalSlots or 0, 1)
 
 
     def getOrCreateChrootId(self, trove):

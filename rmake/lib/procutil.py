@@ -74,9 +74,15 @@ def getCpuInfo():
         f.close()
         for p in parts:
             lines = p.strip().split("\n")
-            lines = [ l.split(":", 1) for l in lines ]
+            lines = [ l.split(":", 1) for l in lines if ':' in l ]
             cpuDict = dict( (key.strip(), val.strip()) for (key, val) in lines )
-            cpus.append(CPUInfo(cpuDict["cpu MHz"], cpuDict["model name"]))
+            if 'processor' not in cpuDict:
+                continue
+            # Not every architecture reports a clock or a model name (arm64
+            # has neither).
+            model = (cpuDict.get('model name') or cpuDict.get('Hardware')
+                     or cpuDict.get('CPU part') or 'unknown')
+            cpus.append(CPUInfo(cpuDict.get('cpu MHz', '0'), model))
     elif os.path.exists('/usr/sbin/psrinfo'):
         cpu_re = re.compile(r'.*clock\ (.*)\ MHz.*')
         model_re = re.compile('.*@.*')
