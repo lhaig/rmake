@@ -116,7 +116,9 @@ def displayJobInfo(client, jobId=None, troveSpecs=[], displayTroves=False,
                    showFullVersions=False, showFullFlavors=False,
                    showLabels=False, showTracebacks=False,
                    showConfig=False, activeOnly=False, jobLimit=None,
-                   out=sys.stdout):
+                   out=None):
+    if out is None:
+        out = sys.stdout
     if troveSpecs:
         displayTroves = True
 
@@ -171,7 +173,9 @@ def getOldTime(t):
             return 'just now'
         return '%s minutes ago' % (diff // 60)
 
-def displayOneJob(dcfg, job, troveTupList, out=sys.stdout):
+def displayOneJob(dcfg, job, troveTupList, out=None):
+    if out is None:
+        out = sys.stdout
     if dcfg.displayJobs:
         if dcfg.showConfig:
             configs = job.getConfigDict()
@@ -227,7 +231,9 @@ def displayOneJob(dcfg, job, troveTupList, out=sys.stdout):
     if dcfg.displayTroves:
         printTroves(dcfg, job, troveTupList, out)
 
-def displayJobDetail(dcfg, job, out=sys.stdout):
+def displayJobDetail(dcfg, job, out=None):
+    if out is None:
+        out = sys.stdout
     def write(txt=''):
         return out.write(txt + '\n')
     total   = len(list(job.iterTroves()))
@@ -253,7 +259,9 @@ def displayJobDetail(dcfg, job, out=sys.stdout):
     write('       Built:    %-20s Failed:   %s' % (built, failed))
     write()
 
-def printTroves(dcfg, job, troveTupList, out=sys.stdout):
+def printTroves(dcfg, job, troveTupList, out=None):
+    if out is None:
+        out = sys.stdout
     if troveTupList or dcfg.displayTroveDetail:
         if troveTupList is None:
             troveTupList = job.iterTroveList(True)
@@ -309,7 +317,9 @@ def getFlavorSpecs(job):
                  archFlags.union(diffs[flavor])
     return flavorsByName
 
-def displayTrovesByState(job, indent='     ', out=sys.stdout):
+def displayTrovesByState(job, indent='     ', out=None):
+    if out is None:
+        out = sys.stdout
     flavorsByName = getFlavorSpecs(job)
 
     for state in (buildtrove.TROVE_STATE_WAITING,
@@ -334,7 +344,9 @@ def displayTrovesByState(job, indent='     ', out=sys.stdout):
         out.write(textwrap.fill(txt, initial_indent=indent, subsequent_indent=indent, width=max(cols - len(indent), 20)))
         out.write('\n\n')
 
-def printOneTrove(dcfg, job, trove, indent='       ', out=sys.stdout):
+def printOneTrove(dcfg, job, trove, indent='       ', out=None):
+    if out is None:
+        out = sys.stdout
     displayTroveDetail(dcfg, job, trove, indent, out)
     if dcfg.showLogs:
         client = dcfg.getClient()
@@ -352,7 +364,9 @@ def printOneTrove(dcfg, job, trove, indent='       ', out=sys.stdout):
     if dcfg.showBuildLogs:
         showBuildLog(dcfg, job, trove, out)
 
-def showBuildLog(dcfg, job, trove, out=sys.stdout):
+def showBuildLog(dcfg, job, trove, out=None):
+    if out is None:
+        out = sys.stdout
     client = dcfg.getClient()
 
     mark = 0
@@ -365,7 +379,9 @@ def showBuildLog(dcfg, job, trove, out=sys.stdout):
     out.write("")
     out.write(data,)
 
-def displayTroveDetail(dcfg, job, trove, indent='     ', out=sys.stdout):
+def displayTroveDetail(dcfg, job, trove, indent='     ', out=None):
+    if out is None:
+        out = sys.stdout
     def write(line=''):
         out.write(line + '\n')
 

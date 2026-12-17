@@ -26,6 +26,15 @@ from rmake.build import imagetrove
 from rmake.db import database
 from rmake.lib import recipeutil
 
+class _OrderedMock(mock.MockObject):
+    """Real BuildTroves define __lt__ (buildtrove.py), and the builder sorts
+    them.  Python 2 ordered arbitrary objects by id; Python 3 does not, so
+    the mocks order by id explicitly."""
+
+    def __lt__(self, other):
+        return id(self) < id(other)
+
+
 class BuilderTest(rmakehelp.RmakeHelper):
 
     # FIXME: as unit tests, these are not good.  
@@ -34,9 +43,9 @@ class BuilderTest(rmakehelp.RmakeHelper):
     
     def testInitializeBuild(self):
         builderObj = mock.MockInstance(builder.Builder)
-        regTrv = mock.MockObject()
-        regTrv2 = mock.MockObject()
-        specTrv = mock.MockObject()
+        regTrv = _OrderedMock()
+        regTrv2 = _OrderedMock()
+        specTrv = _OrderedMock()
         regTrv.isSpecial._mock.setReturn(False)
         regTrvTup = self.makeTroveTuple('reg:source')
         regTrv.getNameVersionFlavor._mock.setReturn(regTrvTup)

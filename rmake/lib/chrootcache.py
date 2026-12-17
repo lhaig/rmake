@@ -46,7 +46,7 @@ class ChrootCacheInterface(object):
 
         @param chrootFingerprint: The fingerprint (a SHA1 sum) to use
         when storing the chroot
-        @type chrootFingerprint: str of length 20
+        @type chrootFingerprint: bytes of length 20
         @param root: The location of the chroot in the filesystem
         @type root: str
         @return: None
@@ -60,7 +60,7 @@ class ChrootCacheInterface(object):
 
         @param chrootFingerprint: The fingerprint (a SHA1 sum) to use
         when restoring the chroot
-        @type chrootFingerprint: str of length 20
+        @type chrootFingerprint: bytes of length 20
         @param root: The location to restore the chroot in the filesystem
         @type root: str
         @return: None
@@ -72,7 +72,7 @@ class ChrootCacheInterface(object):
         Delete a cached chroot archive.
 
         @param chrootFingerprint: The fingerprint (a SHA1 sum) to delete
-        @type  chrootFingerprint: str of length 20
+        @type  chrootFingerprint: bytes of length 20
         """
         raise NotImplementedError
 
@@ -82,7 +82,7 @@ class ChrootCacheInterface(object):
         chroot fingerprint
 
         @param chrootFingerprint: The fingerprint (a SHA1 sum) to check
-        @type chrootFingerprint: str of length 20
+        @type chrootFingerprint: bytes of length 20
         @return: bool
         """
         raise NotImplementedError

@@ -140,7 +140,12 @@ Follow-up: port the server and client start-up in rmakehelp to the wsgi server.
 
 ### D. Gaps in the rebuilt conary test harness (9 tests; conary-owned, not copied)
 
-- `testutils.mock` lacks `replaceFunctionOnce` (chrootcachetest x4, servercfgtest), `mockFunction` (recipeutiltest), `_Manager.setReturns` and `popCall` (buildertest, imagecommandtest), and `mockClass(mock_runInit=, mockEnable=)` keywords
+Closed in 6.3: `replaceFunctionOnce`, `mockFunction`, `_Manager.setReturns`,
+`popCall` and the `mockMethod` default (see "After 6.3"). Still open:
+`mockClass(mock_runInit=, mockEnable=)`, `sock_utils.findPorts`, `apache_server`.
+
+- (closed in 6.3) `testutils.mock` lacked `replaceFunctionOnce` (chrootcachetest x4, servercfgtest), `mockFunction` (recipeutiltest), `_Manager.setReturns` and `popCall` (buildertest, imagecommandtest)
+- (open) `testutils.mock` lacks the `mockClass(mock_runInit=, mockEnable=)` keywords
 - `testutils.sock_utils.findPorts` missing (apirpctest x2; `testhelp.findPorts` exists)
 - `testutils.apache_server` is absent from the rebuilt harness; the Apache server classes were removed from rephelp_old as in conary_test/rephelp.py
 
@@ -189,3 +194,48 @@ Under rmake/: none.
 devenv image has no `hostname`. It is not fatal (the common name falls back to
 localhost.localdomain). Adding the package needs a Dockerfile change, which was
 not made.
+
+## After 6.3
+
+Task 6.3 (unit and smoke tests). Re-run of `baseline.sh` once, same
+environment as above (rmake HEAD a94956a plus uncommitted 6.2/6.3 changes).
+
+Totals: 371 ids: 142 passed, 207 failed, 22 skipped, 0 errors as primary
+outcomes (was 130 / 219 / 22 / 0). Two functional tests that already failed
+(`nodetest.commandtest.testStopCommand`, one in `nodetest.nodetest`) now also
+report a teardown error, `After test finished, pids ... were not dead!`; their
+primary failure (cause A) is unchanged.
+
+- unit_test: 37 passed, 0 failed, 0 skipped (was 26 / 11).
+- smoke_test: 0 tests collected (the package holds only `__init__.py`).
+- rmake/py3tests: 48 passed, 1 skipped (was 46 / 1): two new tests,
+  `test_jobstore_unicode.py` and `test_wire.py::test_http_xmlrpc_bytes_and_str_fields_unchanged`.
+  The skip is `test_chroot_helper.py:108`, needs root with CAP_SYS_ADMIN
+  (run under `devenv/run-rmake --root`).
+- functional_test: one module changed, `cmdlinetest.cmdlinetest` 18 -> 19
+  passed (7 -> 6 failed), from the new harness helpers or the query.py output
+  fix. All other functional modules have the same counts; they still fail on
+  causes A, B and C (6.5-6.7).
+- Skips: unchanged, the 22 listed under "Skips by reason". unit_test and
+  smoke_test have none.
+
+Fixes behind the 11 unit tests:
+
+- Conary harness (`testharness/testutils/mock.py`, tests in
+  `py3tests/test_testutils_mock.py`): `_Manager.setReturns` (queue, last value
+  sticks), `_Manager.popCall`, `mockFunction`, `replaceFunctionOnce` (also
+  undone by `unmockAll`), and `mockMethod` without a return value now returns
+  a stable MockObject, as upstream did, instead of None
+  (workertest.testStopCommand, buildertest.testBuild, imagecommandtest,
+  recipeutiltest, servercfgtest).
+- chrootcachetest (4): stale test. Production fingerprints are bytes
+  (`sha1FromString`, `sha1ToString` needs bytes), so the tests now pass
+  `b'hash' * 5`. testStore also expects the class as first argument of the
+  patched classmethod `ChrootManifest.store`, which the harness keeps a
+  classmethod. `chrootcache.py` docstrings now say bytes.
+- buildertest.testInitializeBuild: the builder sorts BuildTroves, which define
+  `__lt__`; Python 2 ordered the mocks by id. The test uses a MockObject
+  subclass ordered by id.
+- querytest.testDisplaySettings: real rMake defect. `rmake/cmdline/query.py`
+  bound `out=sys.stdout` at import time, ignoring later redirection. The
+  defaults are now `None`, resolved to `sys.stdout` at call time.

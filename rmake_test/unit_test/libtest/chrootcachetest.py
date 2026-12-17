@@ -57,8 +57,10 @@ class LocalChrootCacheTest(rmakehelp.RmakeHelper):
         mock.replaceFunctionOnce(os, 'rename', rename)
         mock.mock(ChrootManifest, 'store')
         mock.mock(locking, 'LockFile')
-        self.chrootCache.store('hash' * 5, '/some/dir')
-        ChrootManifest.store._mock.assertCalled('/some/dir', '%s/6861736868617368686173686861736868617368.tar.gz' % self.cacheDir)
+        self.chrootCache.store(b'hash' * 5, '/some/dir')
+        # ChrootManifest.store is a classmethod; the harness keeps a patched
+        # classmethod a classmethod, so the class is the first argument.
+        ChrootManifest.store._mock.assertCalled(ChrootManifest, '/some/dir', '%s/6861736868617368686173686861736868617368.tar.gz' % self.cacheDir)
         locking.LockFile._mock.assertCalled('%s/6861736868617368686173686861736868617368.tar.gz.lock' % self.cacheDir)
 
     def testRestore(self):
@@ -68,7 +70,7 @@ class LocalChrootCacheTest(rmakehelp.RmakeHelper):
             self.assertTrue(kw == dict(shell=True))
 
         mock.replaceFunctionOnce(subprocess, 'call', call)
-        self.chrootCache.restore('hash' * 5, '/some/dir')
+        self.chrootCache.restore(b'hash' * 5, '/some/dir')
 
     def testHasChroot(self):
         def isfile(*args, **kw):
@@ -78,7 +80,7 @@ class LocalChrootCacheTest(rmakehelp.RmakeHelper):
             return True
 
         mock.replaceFunctionOnce(os.path, 'isfile', isfile)
-        self.assertTrue(self.chrootCache.hasChroot('hash' * 5))
+        self.assertTrue(self.chrootCache.hasChroot(b'hash' * 5))
 
         def isfile(*args, **kw):
             self.assertTrue(len(args) == 1)
@@ -87,10 +89,10 @@ class LocalChrootCacheTest(rmakehelp.RmakeHelper):
             return False
 
         mock.replaceFunctionOnce(os.path, 'isfile', isfile)
-        self.assertTrue(not self.chrootCache.hasChroot('hash' * 5))
+        self.assertTrue(not self.chrootCache.hasChroot(b'hash' * 5))
 
     def test_fingerPrintToPath(self):
-        path = self.chrootCache._fingerPrintToPath('hash' * 5)
+        path = self.chrootCache._fingerPrintToPath(b'hash' * 5)
         self.assertEqual(path, self.cacheDir + '/6861736868617368686173686861736868617368.tar.gz')
 
 

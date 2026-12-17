@@ -141,3 +141,48 @@ def test_http_xmlrpc_roundtrip():
         t.join(5)
         server.server_close()
     assert list(result) == [True, ['user', 'hello']]
+
+
+def test_http_xmlrpc_bytes_and_str_fields_unchanged():
+    """A bytes field and a str field cross a real HTTP XML-RPC call intact.
+
+    rMake's wire convention: bytes travel as XML-RPC base64 and the parsers
+    run with use_builtin_types=False, so they arrive as xmlrpc.client.Binary
+    (callers read .data); str travels as text and arrives as str.
+    """
+    import threading
+    from rmake.lib import rpclib
+
+    class Handler(rpclib.AuthenticatedXMLRPCRequestHandler):
+        pass
+
+    server = rpclib.AuthenticatedXMLRPCServer(('127.0.0.1', 0), Handler,
+            logRequests=0)
+    server.setAuthMethod(rpclib.HttpAuth)
+    seen = []
+
+    def echo(auth, responseHandler, params):
+        seen.append(params)
+        responseHandler.sendResponse((True, [params[0], params[1]]))
+    server.register_function(echo, 'echo')
+
+    t = threading.Thread(target=server.handle_request)
+    t.start()
+    try:
+        proxy = rpcproxy.GenericServerProxy('http://user:pass@127.0.0.1:%d/'
+                % server.getPort())
+        result = proxy.echo(b'\x00\xff', 'Zo\xeb')
+    finally:
+        t.join(5)
+        server.server_close()
+
+    sentBytes, sentStr = seen[0][0], seen[0][1]
+    assert isinstance(sentBytes, xmlrpc.client.Binary)
+    assert sentBytes.data == b'\x00\xff'
+    assert type(sentStr) is str and sentStr == 'Zo\xeb'
+
+    ok, (gotBytes, gotStr) = result
+    assert ok is True
+    assert isinstance(gotBytes, xmlrpc.client.Binary)
+    assert gotBytes.data == b'\x00\xff'
+    assert type(gotStr) is str and gotStr == 'Zo\xeb'
