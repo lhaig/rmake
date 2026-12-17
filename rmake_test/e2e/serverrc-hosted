@@ -1,0 +1,9 @@
+# rmake-server configuration for the hosted mode of the end-to-end test
+# (driver.sh, E2E_REPO=hosted): serverrc, plus the hosted repository as an
+# upstream the internal proxy may contact.  The local repository's upstream
+# entries come along from serverrc; nothing listens there in this mode.  No
+# secrets here: driver.sh writes the real file, which includes this one and
+# adds reposUser (the repository password) and trustedCerts (the CA the proxy
+# verifies the repository with).  The include is relative to this file.
+includeConfigFile   serverrc
+proxyAllowedUpstreams host.docker.internal:8443

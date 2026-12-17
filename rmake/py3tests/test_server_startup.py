@@ -1,13 +1,10 @@
 """Server start-up pieces that Python 3 broke or that assumed a proxy."""
-from rmake.db import database
 from rmake.server import daemon
 from rmake.server import servercfg
 
 
-def test_slot_count_without_nodes(tmp_path):
-    db = database.Database(('sqlite', str(tmp_path / 'rmake.db')),
-                           str(tmp_path / 'contents'))
-    db.loadSchema()
+def test_slot_count_without_nodes(jobDb):
+    db = jobDb
     assert db.nodeStore.getSlotCount() == 1
     assert db.getEmptySlots() == 1
 

@@ -18,11 +18,30 @@
 import logging
 from logging import handlers
 import os
+import re
 import traceback
 
 from conary.lib import util
 
 from rmake.lib import logger
+
+
+# Job configurations travel over the bus as XML-RPC and carry repository
+# credentials (user, entitlement, rmakeUser); the transcript must not.
+_SECRET_MEMBER = re.compile(
+        r'(<name>(?:user|entitlement|rmakeUser)</name>\s*)'
+        r'(<value>(?:<array><data>.*?</data></array>|<string>.*?</string>)</value>)',
+        re.DOTALL)
+
+
+def redactSecrets(text):
+    """Replace the value of every user, entitlement and rmakeUser member."""
+    return _SECRET_MEMBER.sub(
+            r'\1<value><string>(hidden)</string></value>', text)
+
+
+def _indent(text):
+    return ' '*4 + '\n    '.join(text.split('\n'))
 
 
 class MessageBusLogger(logger.ServerLogger):
@@ -81,7 +100,7 @@ class MessageBusLogger(logger.ServerLogger):
     def logMessage(self, m, fromSession=None):
         if fromSession:
             m.headers.sessionId = fromSession.sessionId
-        txt = ' '*4 + '\n    '.join(str(m).split('\n'))
-        txt += ' '*4 + '\n    '.join(m.getPayloadStream().read().decode('utf-8', 'replace').split('\n'))
+        payload = m.getPayloadStream().read().decode('utf-8', 'replace')
+        txt = _indent(str(m)) + _indent(redactSecrets(payload))
         txt = 'Received Message:\n' + txt
         self.messageLogger.info(txt)

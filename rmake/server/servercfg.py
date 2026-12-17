@@ -196,6 +196,9 @@ class rMakeConfiguration(rMakeBuilderConfiguration):
     # Upstream "host[:port]" entries the internal proxy may contact besides
     # the rMake repository itself (see proxyAllowedUpstreams in conary).
     proxyAllowedUpstreams = (CfgList(CfgString), [])
+    # CA certificates the internal proxy trusts for https upstreams; empty:
+    # the system store.  There is no way to turn verification off.
+    trustedCerts      = (CfgPathList, [])
     reposName         = socket.gethostname()
     sslCertPath       = (CfgPath, '/srv/rmake/certs/rmake-server-cert.pem')
     reposUser         = CfgUserInfo

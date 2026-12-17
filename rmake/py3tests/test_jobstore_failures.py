@@ -5,16 +5,8 @@ from conary.deps import deps
 from rmake import failure
 from rmake.build import buildjob
 from rmake.build import buildtrove
-from rmake.db import database
 
 NASTY = 'tb\x00 x\x1b[0m'
-
-
-def _open(tmp_path):
-    db = database.Database(('sqlite', str(tmp_path / 'rmake.db')),
-                           str(tmp_path / 'contents'))
-    db.loadSchema()
-    return db
 
 
 def _job():
@@ -26,8 +18,8 @@ def _job():
     return job, trv
 
 
-def test_failed_job_and_trove_roundtrip(tmp_path):
-    db = _open(tmp_path)
+def test_failed_job_and_trove_roundtrip(jobDb):
+    db = jobDb
     job, trv = _job()
     db.addJob(job)
     reason = failure.BuildFailed('boom\x00', NASTY)
@@ -44,8 +36,8 @@ def test_failed_job_and_trove_roundtrip(tmp_path):
     assert gotTrove.getFailureReason() == reason
 
 
-def test_addtrove_with_failure(tmp_path):
-    db = _open(tmp_path)
+def test_addtrove_with_failure(jobDb):
+    db = jobDb
     job, trv = _job()
     db.addJob(job)
     other = buildtrove.BuildTrove(

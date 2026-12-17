@@ -4,15 +4,12 @@ from conary.deps import deps
 
 from rmake.build import buildjob
 from rmake.build import buildtrove
-from rmake.db import database
 
 NAME = 'zo\xeb:source'
 
 
-def test_nonascii_trove_roundtrips_as_str(tmp_path):
-    db = database.Database(('sqlite', str(tmp_path / 'rmake.db')),
-                           str(tmp_path / 'contents'))
-    db.loadSchema()
+def test_nonascii_trove_roundtrips_as_str(jobDb):
+    db = jobDb
     version = versions.ThawVersion(
         '/localhost@rpl:z\xf6e/1234567890.000:1.0-1')
     trv = buildtrove.BuildTrove(None, NAME, version,

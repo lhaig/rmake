@@ -94,7 +94,8 @@ def setupReposUser(cfg):
     """
     reposDir = '%s/repos' % cfg.serverDir
     util.mkdirChain(reposDir)
-    if cfg.reposUser:
+    # reposUser may also hold credentials for upstream repositories
+    if cfg.reposUser.find(cfg.reposName):
         return
     passwordFile = reposDir + '/password'
     if os.path.exists(passwordFile):
@@ -166,6 +167,26 @@ def startRepository(cfg, fork = True, logger=None):
         print('Could not start repository server: %s' % err, file=sys.stderr)
         os._exit(1)
 
+def makeProxyConfig(cfg):
+    """The server configuration of the internal proxy."""
+    serverCfg = server.ServerConfig(cfg.getProxyConfigPath())
+    serverCfg.serverName = []
+    serverCfg.proxyDB = ('sqlite', cfg.getProxyPath())
+    serverCfg.changesetCacheDir = cfg.getProxyChangesetPath()
+    serverCfg.proxyContentsDir = cfg.getProxyContentsPath()
+    serverCfg.proxyAllowedUpstreams = cfg.getProxyUpstreams()
+    serverCfg.trustedCerts = list(cfg.trustedCerts)
+    serverCfg.port = cfg.getProxyInfo()[1]
+    serverCfg.logFile = None
+
+    # Transfer SSL settings from rMake config object
+    if hasattr(server, 'SSL') and server.SSL:
+        # The server supports starting in SSL mode
+        serverCfg.useSSL = cfg.proxyRequiresSsl()
+        serverCfg.sslCert = cfg.sslCertPath
+        serverCfg.sslKey = cfg.sslCertPath
+    return serverCfg
+
 def startProxy(cfg, fork = True, logger=None):
     global conaryDir
     baseDir = cfg.getProxyDir()
@@ -175,21 +196,7 @@ def startProxy(cfg, fork = True, logger=None):
 
     if os.path.exists(cfg.getProxyConfigPath()):
         os.unlink(cfg.getProxyConfigPath())
-    serverCfg = server.ServerConfig(cfg.getProxyConfigPath())
-    serverCfg.serverName = []
-    serverCfg.proxyDB = ('sqlite', cfg.getProxyPath())
-    serverCfg.changesetCacheDir = cfg.getProxyChangesetPath()
-    serverCfg.proxyContentsDir = cfg.getProxyContentsPath()
-    serverCfg.proxyAllowedUpstreams = cfg.getProxyUpstreams()
-    serverCfg.port = proxyPort
-    serverCfg.logFile = None
-
-    # Transfer SSL settings from rMake config object
-    if hasattr(server, 'SSL') and server.SSL:
-        # The server supports starting in SSL mode
-        serverCfg.useSSL = cfg.proxyRequiresSsl()
-        serverCfg.sslCert = cfg.sslCertPath
-        serverCfg.sslKey = cfg.sslCertPath
+    serverCfg = makeProxyConfig(cfg)
 
     if fork:
         pid = os.fork()

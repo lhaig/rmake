@@ -441,7 +441,9 @@ class JobStore(object):
         cu = self.db.cursor()
         cu.execute('DELETE FROM JobConfig where jobId=? and context=?', jobId,
                     context)
-        d = freeze('BuildConfiguration', jobConfig)
+        # no repository credentials in the database: the builder adds the
+        # server's own users (reposUser) when it starts the job
+        d = freeze('SanitizedBuildConfiguration', jobConfig)
         for key, values in d.items():
             for idx, value in enumerate(values):
                 cu.execute('''INSERT INTO JobConfig 

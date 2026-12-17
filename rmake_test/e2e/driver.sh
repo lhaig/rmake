@@ -5,6 +5,18 @@
 # conary rq.  Prints "E2E <key>: <value>" lines that test_e2e.py checks.
 #
 #   cd <conary checkout> && devenv/run-rmake --root bash /rmake/rmake_test/e2e/driver.sh </dev/null
+#   cd <conary checkout> && devenv/run-rmake --root env E2E_REPO=hosted \
+#       bash /rmake/rmake_test/e2e/driver.sh </dev/null
+#
+# E2E_REPO=local (default) builds against a repository started here.
+# E2E_REPO=hosted builds against Warren's hosted repository (the conary-repo VM,
+# https://host.docker.internal:8443/conary/, CA and admin password in
+# /distro/work/repo-vm/): build requirements come from the capsules on
+# localhost@bootstrap:fc45, the result is committed to localhost@rmake:e2e, and
+# the support troves (conary, conary-policy) to localhost@rmake:support.  The
+# bootstrap label is only read.  Credentials stay in 0600 files in the
+# container's /tmp and are removed at exit.  Exit status 77: the hosted
+# repository, or its files, are not there.
 #
 # Needs root and CAP_SYS_ADMIN (chroothelper unshares and mounts).  All state is
 # under $E2E_STATE (default /build/rmake-e2e, the container's named volume) except
@@ -17,7 +29,9 @@ E2E=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 RMAKE_SRC=$(cd "$E2E/../.." && pwd)
 DISTRO=${DISTRO:-/distro}
 E2E_STATE=${E2E_STATE:-/build/rmake-e2e}
-export BOOT=$E2E_STATE/bootstrap REPO_PORT=17720
+E2E_REPO=${E2E_REPO:-local}
+case $E2E_REPO in local|hosted) ;; *) echo "driver: E2E_REPO must be local or hosted" >&2; exit 2;; esac
+export REPO_PORT=17720
 WORK=$E2E_STATE/work
 POLICY_SRC=${POLICY_SRC:-/policy}
 export PYTHONPATH=/src:$RMAKE_SRC
@@ -28,7 +42,9 @@ dump_logs() {
     local f
     for f in /var/log/rmake/*.log /var/log/rmake/*.out; do
         [ -s "$f" ] || continue
-        case $f in */repos.log|*/proxy.log|*/messagebus.log|*/xmlrpc.log) continue;; esac
+        case $f in */repos.log|*/messagebus.log|*/xmlrpc.log) continue;; esac
+        # the proxy is the TLS endpoint of the hosted mode: its log tells why
+        [ "$E2E_REPO" = hosted ] || case $f in */proxy.log) continue;; esac
         echo "---- $f (tail)" >&2
         tail -n 40 "$f" >&2
     done
@@ -49,25 +65,63 @@ capeff=$(awk '/^CapEff:/ {print $2}' /proc/self/status)
 [ -d "$DISTRO" ] || die "$DISTRO (warren checkout) is not mounted"
 getent passwd rmake rmake-chroot >/dev/null || die "users rmake and rmake-chroot are missing from the image"
 
+# ---- hosted mode: the repository VM's files and its port ---------------------
+REPO_URL=${REPO_URL:-https://host.docker.internal:8443/conary/}
+VM_DIR=$DISTRO/work/repo-vm
+CA=$VM_DIR/ca.crt
+PWFILE=$VM_DIR/admin-password
+WRONG_CA=/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem
+BOOTSTRAP_LABEL=localhost@bootstrap:fc45
+if [ "$E2E_REPO" = hosted ]; then
+    for f in "$CA" "$PWFILE"; do
+        [ -s "$f" ] || { echo "driver: $f is missing or empty; on the host run warren's repo-vm.sh up" >&2; exit 77; }
+    done
+    [ -s "$WRONG_CA" ] || die "$WRONG_CA (the system CA bundle) is missing"
+    # only an unreachable repository skips: a TLS or login failure later is a failure
+    python3 - "$REPO_URL" <<'PY' || { echo "driver: the hosted repository $REPO_URL does not accept connections" >&2; exit 77; }
+import socket, sys, urllib.parse
+u = urllib.parse.urlsplit(sys.argv[1])
+socket.create_connection((u.hostname, u.port or 443), timeout=5).close()
+PY
+fi
+
 mkdir -p "$E2E_STATE"
 SCRATCH=$(mktemp -d /tmp/rmake-e2e.XXXXXX)
 SERVER_PID=
 NODE_PID=
+SAMPLER_PID=
+BOOT_TMP=
+if [ "$E2E_REPO" = hosted ]; then
+    # repo_render_config writes the admin password into $BOOT/conaryrc: the
+    # container's /tmp, never the /build volume
+    BOOT_TMP=$(mktemp -d /tmp/rmake-e2e-boot.XXXXXX)
+    export BOOT=$BOOT_TMP REPO_MODE=hosted REPO_URL REPO_CA=$CA REPO_PWFILE=$PWFILE
+else
+    export BOOT=$E2E_STATE/bootstrap
+fi
 . "$DISTRO/lib/repo.sh"
+
+stop_rmake() {
+    local pid
+    for pid in $NODE_PID $SERVER_PID; do
+        kill -TERM -- "-$pid" 2>/dev/null || true
+        for _ in $(seq 30); do kill -0 "$pid" 2>/dev/null || break; sleep 0.5; done
+        kill -KILL -- "-$pid" 2>/dev/null || true
+    done
+    NODE_PID=
+    SERVER_PID=
+}
 
 cleanup() {
     local rc=$?
     set +e
-    local pid
-    for pid in $NODE_PID $SERVER_PID; do
-        kill -TERM -- "-$pid" 2>/dev/null
-        for _ in $(seq 30); do kill -0 "$pid" 2>/dev/null || break; sleep 0.5; done
-        kill -KILL -- "-$pid" 2>/dev/null
-    done
+    [ -z "$SAMPLER_PID" ] || kill -TERM -- "-$SAMPLER_PID" 2>/dev/null
+    stop_rmake
     repo_stop
     # leftover chroot mounts would make the removal of /var/rmake follow them
     umount -R /var/rmake/chroots 2>/dev/null
     rm -rf "$SCRATCH"
+    [ -z "$BOOT_TMP" ] || rm -rf "$BOOT_TMP"
     exit $rc
 }
 trap cleanup EXIT
@@ -78,16 +132,40 @@ trap 'exit 143' TERM
 # Conary refuses to cook as root: prepare it as the owner of the state directory.
 owner=$(stat -c %u:%g "$E2E_STATE")
 [ "${owner%%:*}" != 0 ] || die "$E2E_STATE is owned by root; chown it to the invoking user"
-chown -R "$owner" "$E2E_STATE"
-setpriv --reuid "${owner%%:*}" --regid "${owner##*:}" --clear-groups \
-    env E2E_STATE="$E2E_STATE" DISTRO="$DISTRO" POLICY_SRC="$POLICY_SRC" HOME=/tmp \
-    bash "$E2E/prep-repo.sh" >&2 || die "preparing the repository failed"
-
-repo_init
-repo_start
-say repository "$(repo_conary rq --labels | grep -c "$REPO_LABEL") troves on $REPO_LABEL"
+as_owner() {
+    setpriv --reuid "${owner%%:*}" --regid "${owner##*:}" --clear-groups \
+        env E2E_STATE="$E2E_STATE" DISTRO="$DISTRO" POLICY_SRC="$POLICY_SRC" HOME=/tmp "$@"
+}
+# the bootstrap label as the hosted repository lists it, packages and groups
+bootstrap_snapshot() {
+    as_owner bash "$E2E/prep-hosted.sh" rq --full-versions --flavors \
+        --install-label "$BOOTSTRAP_LABEL" > "$1"
+}
+if [ "$E2E_REPO" = hosted ]; then
+    chown "$owner" "$BOOT"
+    chmod 0700 "$BOOT"
+    # the very first thing: what the bootstrap label holds before any write
+    bootstrap_snapshot "$SCRATCH/bootstrap.before" 2> "$SCRATCH/bootstrap.err" || {
+        cat "$SCRATCH/bootstrap.err" >&2; die "cannot list $BOOTSTRAP_LABEL on the hosted repository"; }
+    [ -s "$SCRATCH/bootstrap.before" ] || die "$BOOTSTRAP_LABEL lists no troves: no capsules in the hosted repository"
+    as_owner bash "$E2E/prep-hosted.sh" prep >&2 || die "preparing the hosted repository failed"
+    say repository "hosted $REPO_URL"
+else
+    chown -R "$owner" "$E2E_STATE"
+    as_owner bash "$E2E/prep-repo.sh" >&2 || die "preparing the repository failed"
+    repo_init
+    repo_start
+    say repository "$(repo_conary rq --labels | grep -c "$REPO_LABEL") troves on $REPO_LABEL"
+fi
 
 # ---- 2. the rMake server -----------------------------------------------------
+# Start from empty server state. The local and hosted modes both call their
+# repository "localhost", so an internal repository, job database or cache
+# left by the other mode in the same container points at the wrong upstream
+# (a shadow whose history names troves the new upstream lacks: File Stream
+# Missing). These directories are container-local.
+umount -R /var/rmake/chroots 2>/dev/null || true
+rm -rf /var/rmake /var/log/rmake /var/lib/rmake /srv/rmake
 for d in /var/rmake /var/log/rmake /var/lib/rmake /srv/rmake /usr/libexec/rmake; do
     mkdir -p "$d"
 done
@@ -110,9 +188,47 @@ cp -R /src/config/arch /src/config/use /src/config/components /src/config/site /
 cp /src/config/macros /etc/conary/macros
 find /etc/conary -name Makefile -delete
 
-# client config; the repository password goes into a 0600 file, not into argv
+# The client and server configuration.  The repository password goes into
+# 0600 files, written with builtins only: never into argv, never echoed.
 umask 077
-cat > "$SCRATCH/rmakerc" <<RC
+if [ "$E2E_REPO" = hosted ]; then
+    PW=$(<"$PWFILE")
+    [ -n "$PW" ] || die "$PWFILE is empty"
+    # one-line pattern file for grep -f, trailing newline stripped (an empty
+    # line would match everything)
+    printf '%s\n' "$PW" > "$SCRATCH/pattern"
+    # write_client_rc CA: the rMake client config
+    write_client_rc() {
+        cat > "$SCRATCH/rmakerc" <<RC
+rmakeUrl            unix:///var/lib/rmake/socket
+buildLabel          localhost@rmake:e2e
+# the conary built from this checkout comes first: the hosted one predates it
+installLabelPath    localhost@rmake:support $BOOTSTRAP_LABEL
+resolveTroves       []
+repositoryMap       localhost $REPO_URL
+trustedCerts        $1
+# the client loads the recipe on this host, which has no installed policy
+policyDirs          $POLICY_SRC/policy
+enforceManagedPolicy False
+buildFlavor         is: $REPO_ARCH
+flavor              is: $REPO_ARCH
+name                rMake End To End
+contact             e2e@example.invalid
+RC
+        printf 'user                localhost admin %s\n' "$PW" >> "$SCRATCH/rmakerc"
+    }
+    # write_server_rc CA: the static settings plus the CA the proxy trusts and
+    # the repository user
+    write_server_rc() {
+        printf 'includeConfigFile   %s\n' "$E2E/serverrc-hosted" > "$SCRATCH/serverrc"
+        printf 'trustedCerts        %s\n' "$1" >> "$SCRATCH/serverrc"
+        printf 'reposUser           localhost admin %s\n' "$PW" >> "$SCRATCH/serverrc"
+    }
+    write_client_rc "$CA"
+    write_server_rc "$CA"
+    SERVER_RC=$SCRATCH/serverrc
+else
+    cat > "$SCRATCH/rmakerc" <<RC
 rmakeUrl            unix:///var/lib/rmake/socket
 buildLabel          localhost@rmake:e2e
 installLabelPath    $REPO_LABEL localhost@rmake:support
@@ -127,9 +243,21 @@ flavor              is: $REPO_ARCH
 name                rMake End To End
 contact             e2e@example.invalid
 RC
+    # the job database keeps no credentials: the server supplies the
+    # repository user to the builds (reposUser), the client's own is for
+    # its own use
+    printf 'includeConfigFile   %s\n' "$E2E/serverrc" > "$SCRATCH/serverrc"
+    printf 'reposUser           localhost %s %s\n' "$REPO_USER" "$(<"$BOOT/etc/password")" >> "$SCRATCH/serverrc"
+    SERVER_RC=$SCRATCH/serverrc
+fi
 umask 022
 mkdir -p "$SCRATCH/job"
-cp "$E2E/hello.recipe" "$E2E/hello.c" "$SCRATCH/job/"
+if [ "$E2E_REPO" = hosted ]; then
+    cp "$E2E/hello-hosted.recipe" "$SCRATCH/job/hello.recipe"
+    cp "$E2E/hello.txt" "$SCRATCH/job/"
+else
+    cp "$E2E/hello.recipe" "$E2E/hello.c" "$SCRATCH/job/"
+fi
 chmod 0755 "$SCRATCH" "$SCRATCH/job"
 
 # rmake COMMAND ARGS...: the client against the server above.  The config
@@ -142,40 +270,162 @@ rmake() {
         --build-config-file "$SCRATCH/rmakerc" "$@" </dev/null)
 }
 
-log "starting rmake-server"
-setsid python3 "$RMAKE_SRC/commands/rmake-server" start -n --skip-default-config \
-    --config-file "$E2E/serverrc" > /var/log/rmake/server.out 2>&1 </dev/null &
-SERVER_PID=$!
+# start_rmake: the server, then the build node (the server does not start one)
+start_rmake() {
+    log "starting rmake-server"
+    setsid python3 "$RMAKE_SRC/commands/rmake-server" start -n --skip-default-config \
+        --config-file "$SERVER_RC" >> /var/log/rmake/server.out 2>&1 </dev/null &
+    SERVER_PID=$!
+    local pinged=
+    for _ in $(seq 60); do
+        if rmake ping > "$SCRATCH/ping.out" 2>&1; then pinged=1; break; fi
+        kill -0 "$SERVER_PID" 2>/dev/null || break
+        sleep 2
+    done
+    if [ -z "$pinged" ]; then
+        cat "$SCRATCH/ping.out" /var/log/rmake/server.out >&2
+        tail -n 40 /var/log/rmake/rmake-server.log >&2 || true
+        die "rmake ping failed"
+    fi
+    say ping "$(cat "$SCRATCH/ping.out")"
 
-pinged=
-for _ in $(seq 60); do
-    if rmake ping > "$SCRATCH/ping.out" 2>&1; then pinged=1; break; fi
-    kill -0 "$SERVER_PID" 2>/dev/null || break
-    sleep 2
-done
-if [ -z "$pinged" ]; then
-    cat "$SCRATCH/ping.out" /var/log/rmake/server.out >&2
-    tail -n 40 /var/log/rmake/rmake-server.log >&2 || true
-    die "rmake ping failed"
-fi
-say ping "$(cat "$SCRATCH/ping.out")"
+    log "starting rmake-node"
+    setsid python3 "$RMAKE_SRC/commands/rmake-node" start -n --skip-default-config \
+        --config-file "$E2E/noderc" >> /var/log/rmake/node.out 2>&1 </dev/null &
+    NODE_PID=$!
+    for _ in $(seq 60); do
+        rmake list nodes > "$SCRATCH/nodes.out" 2>&1 && grep -q slot "$SCRATCH/nodes.out" && break
+        kill -0 "$NODE_PID" 2>/dev/null || break
+        sleep 2
+    done
+    grep -q slot "$SCRATCH/nodes.out" || {
+        cat "$SCRATCH/nodes.out" /var/log/rmake/node.out >&2
+        die "the build node did not register"; }
+    say node "$(head -n 1 "$SCRATCH/nodes.out")"
+}
 
-# the build node; the server does not start one itself
-log "starting rmake-node"
-setsid python3 "$RMAKE_SRC/commands/rmake-node" start -n --skip-default-config \
-    --config-file "$E2E/noderc" > /var/log/rmake/node.out 2>&1 </dev/null &
-NODE_PID=$!
-for _ in $(seq 60); do
-    rmake list nodes > "$SCRATCH/nodes.out" 2>&1 && grep -q slot "$SCRATCH/nodes.out" && break
-    kill -0 "$NODE_PID" 2>/dev/null || break
-    sleep 2
+# ---- hosted: the secret scanners and the argv sampler ------------------------
+# scan_files PATTERNFILE PATH...  names of the files holding a pattern
+scan_files() {
+    local pat=$1
+    shift
+    grep -rlaF -f "$pat" -- "$@" 2>/dev/null
+}
+# scan_db PATTERNFILE DBFILE  number of lines of the SQL dump with a pattern
+scan_db() {
+    python3 -c '
+import sqlite3, sys
+con = sqlite3.connect("file:%s?mode=ro" % sys.argv[1], uri=True)
+for line in con.iterdump():
+    print(line)
+' "$2" 2>/dev/null | grep -cF -f "$1" || true
+}
+# scan_argv PATTERNFILE  "pid:comm" of every process whose argv has a pattern
+scan_argv() {
+    local f p
+    for f in $(grep -alF -f "$1" /proc/[0-9]*/cmdline 2>/dev/null); do
+        p=${f#/proc/}
+        p=${p%/cmdline}
+        echo "$p:$(cat "/proc/$p/comm" 2>/dev/null)"
+    done
+}
+sqlite_files() {
+    local f
+    for f in $(find /srv/rmake /var/lib/rmake -type f 2>/dev/null); do
+        [ "$(head -c 15 "$f" 2>/dev/null)" = "SQLite format 3" ] && echo "$f"
+    done
+    return 0
+}
+
+hosted_checks_begin() {
+    # positive controls: each scanner must find a canary, or its zero means nothing
+    local canary=canary-$RANDOM-$RANDOM
+    printf '%s\n' "$canary" > "$SCRATCH/canary"
+    mkdir -p "$SCRATCH/control"
+    printf 'x %s y\n' "$canary" > "$SCRATCH/control/file"
+    scan_files "$SCRATCH/canary" "$SCRATCH/control" | grep -q control/file ||
+        die "scanner control: the log scanner missed a canary"
+    python3 -c '
+import sqlite3, sys
+con = sqlite3.connect(sys.argv[1])
+con.execute("create table t (v text)")
+con.execute("insert into t values (?)", (sys.argv[2],))
+con.commit()
+' "$SCRATCH/control/db" "$canary" || die "scanner control: no database"
+    [ "$(scan_db "$SCRATCH/canary" "$SCRATCH/control/db")" -ge 1 ] ||
+        die "scanner control: the database scanner missed a canary"
+    bash -c 'sleep 3; :' "$canary" &
+    local ctl=$!
+    sleep 0.5
+    [ -n "$(scan_argv "$SCRATCH/canary")" ] || die "scanner control: the argv scanner missed a canary"
+    kill "$ctl" 2>/dev/null
+    wait "$ctl" 2>/dev/null || true
+    grep -qF -f "$SCRATCH/pattern" "$SCRATCH/rmakerc" ||
+        die "scanner control: the password pattern does not match the client config"
+    # argv sampler: names and pids only, never the matching line
+    : > "$SCRATCH/argv.hits"
+    cat > "$SCRATCH/sampler.sh" <<'SH'
+#!/bin/bash
+# sampler.sh PATTERNFILE OUTFILE: every 0.2 s, who has a pattern in argv
+pat=$1
+out=$2
+while :; do
+    for f in $(grep -alF -f "$pat" /proc/[0-9]*/cmdline 2>/dev/null); do
+        p=${f#/proc/}
+        p=${p%/cmdline}
+        [ "$p" = "$$" ] || echo "$p:$(cat "/proc/$p/comm" 2>/dev/null)" >> "$out"
+    done
+    sleep 0.2
 done
-grep -q slot "$SCRATCH/nodes.out" || {
-    cat "$SCRATCH/nodes.out" /var/log/rmake/node.out >&2
-    die "the build node did not register"; }
-say node "$(head -n 1 "$SCRATCH/nodes.out")"
+SH
+    setsid bash "$SCRATCH/sampler.sh" "$SCRATCH/pattern" "$SCRATCH/argv.hits" </dev/null >/dev/null 2>&1 &
+    SAMPLER_PID=$!
+}
+
+hosted_checks_end() {
+    kill -TERM -- "-$SAMPLER_PID" 2>/dev/null
+    SAMPLER_PID=
+    local n files
+    n=$(sort -u "$SCRATCH/argv.hits" | wc -l | tr -d ' ')
+    say leak-argv "$n"
+    [ "$n" = 0 ] || sort -u "$SCRATCH/argv.hits" | sed 's/^/driver: argv leak: /' >&2
+    # the SQLite files of the server: the job database, the repository, the proxy
+    local dbs db total=0 c
+    dbs=$(sqlite_files)
+    [ -n "$dbs" ] || die "no sqlite database below /srv/rmake or /var/lib/rmake"
+    printf '%s\n' $dbs > "$SCRATCH/dblist"
+    # logs and every other file of rMake's directories: the build logs below
+    # /var/log/rmake, configuration, job contents
+    files=$(scan_files "$SCRATCH/pattern" /var/log/rmake /srv/rmake /var/lib/rmake |
+        grep -vxF -f "$SCRATCH/dblist" || true)
+    n=$(printf '%s' "$files" | grep -c . || true)
+    say leak-logs "$n"
+    [ "$n" = 0 ] || echo "$files" | sed 's/^/driver: log leak: /' >&2
+    # the job database: the SQL dump, and the raw bytes (journals included)
+    for db in $dbs; do
+        c=$(scan_db "$SCRATCH/pattern" "$db")
+        total=$((total + c))
+        [ "$c" = 0 ] || echo "driver: db leak: $db" >&2
+    done
+    files=$(scan_files "$SCRATCH/pattern" $dbs $(find /srv/rmake /var/lib/rmake -type f \
+        \( -name '*-wal' -o -name '*-journal' \) 2>/dev/null) || true)
+    total=$((total + $(printf '%s' "$files" | grep -c . || true)))
+    [ -z "$files" ] || echo "$files" | sed 's/^/driver: db file leak: /' >&2
+    say leak-db "$total"
+    # residual, informational: the credentials rMake copies into a chroot's
+    # conaryrc for the cook (FR-5), if a chroot is still there
+    files=$(scan_files "$SCRATCH/pattern" /var/rmake/chroots/*/etc/conaryrc /var/rmake/chroots/*/tmp/conaryrc || true)
+    say residual-chroot "$(printf '%s' "$files" | grep -c . || true)"
+}
 
 # ---- 3. build, commit, query -------------------------------------------------
+if [ "$E2E_REPO" = hosted ]; then
+    # a cache from an earlier run must not stand in for the repository
+    rm -rf /srv/rmake/proxy
+    hosted_checks_begin
+fi
+start_rmake
+
 rmake build --no-watch hello.recipe > "$SCRATCH/build.out" 2>&1 || {
     cat "$SCRATCH/build.out" >&2; die "rmake build failed"; }
 cat "$SCRATCH/build.out" >&2
@@ -200,7 +450,77 @@ rmake commit "$JOB" -m "e2e commit" > "$SCRATCH/commit.out" 2>&1 || { cat "$SCRA
 cat "$SCRATCH/commit.out" >&2
 say commit "$(tr '\n' ' ' < "$SCRATCH/commit.out")"
 
-repo_conary rq hello --labels --install-label localhost@rmake:e2e > "$SCRATCH/rq.out"
-cat "$SCRATCH/rq.out" >&2
-say rq "$(sed -n 's/^hello=//p' "$SCRATCH/rq.out" | head -n 1)"
-say committed "$(grep -oE '^ +hello=[^[ ]+' "$SCRATCH/commit.out" | head -n 1 | sed 's/^ *hello=//')"
+if [ "$E2E_REPO" = hosted ]; then
+    hosted_rq() { as_owner bash "$E2E/prep-hosted.sh" rq "$@"; }
+    hosted_rq hello --labels --install-label localhost@rmake:e2e > "$SCRATCH/rq.out"
+    cat "$SCRATCH/rq.out" >&2
+    say rq "$(sed -n 's/^hello=//p' "$SCRATCH/rq.out" | head -n 1)"
+    hosted_rq hello --full-versions --install-label localhost@rmake:e2e > "$SCRATCH/rqfull.out"
+    cat "$SCRATCH/rqfull.out" >&2
+    say rqfull "$(sed -n 's/^hello=//p' "$SCRATCH/rqfull.out" | head -n 1)"
+    say committed "$(grep -oE '^ +hello=[^[ ]+' "$SCRATCH/commit.out" | head -n 1 | sed 's/^ *hello=//')"
+
+    # where the build requirements came from: the troves the job log shows
+    # installed into the chroot
+    say buildreqs-bootstrap "$(grep -cE '^ +[A-Za-z0-9_.+-]+(:[a-z]+)?=localhost@bootstrap:fc45/' "$SCRATCH/poll.out" || true)"
+    say buildreqs-bash "$(grep -m1 -E '^ +bash=localhost@bootstrap:fc45/' "$SCRATCH/poll.out" | tr -s ' ' || true)"
+    say buildreqs-conary "$(grep -m1 -E '^ +conary=localhost@rmake:support/' "$SCRATCH/poll.out" | tr -s ' ' || true)"
+
+    # the proxy is the TLS endpoint to the hosted repository: it logged the
+    # traffic and its changeset cache filled up
+    plog=$(grep -c . /var/log/rmake/proxy.log || true)
+    cache=$(find /srv/rmake/proxy/changesets /srv/rmake/proxy/contents -type f 2>/dev/null | wc -l | tr -d ' ')
+    if [ "$plog" -gt 0 ] && [ "$cache" -gt 0 ]; then
+        say proxy "used (proxy.log $plog lines, $cache cached files; proxyAllowedUpstreams host.docker.internal:8443)"
+    else
+        say proxy "bypassed (proxy.log $plog lines, $cache cached files)"
+    fi
+
+    # ---- wrong CA: the proxy must refuse the hosted repository's certificate.
+    # Only the server (and so its proxy) gets the wrong CA: the client keeps
+    # the right one, so a certificate error can only come from the proxy.
+    stop_rmake
+    : > /var/log/rmake/proxy.log
+    # the first build's proxy cache and resolver cache would let this build
+    # resolve and install without asking the repository: drop them so the
+    # proxy has to reach it
+    rm -rf /srv/rmake/proxy /srv/rmake/resolvercache
+    write_server_rc "$WRONG_CA"
+    start_rmake
+    # a job id means the job runs on whatever the client's exit status:
+    # wait for it, or the proxy's log is read before the proxy got that far
+    rmake build --no-watch hello.recipe > "$SCRATCH/wrongca.out" 2>&1 || true
+    WJOB=$(grep -oE 'Job [0-9]+|job [0-9]+|^[0-9]+$' "$SCRATCH/wrongca.out" | grep -oE '[0-9]+' | tail -n 1 || true)
+    if [ -n "$WJOB" ]; then
+        RMAKE_TIMEOUT=${E2E_BUILD_TIMEOUT:-1500} rmake poll "$WJOB" >> "$SCRATCH/wrongca.out" 2>&1 || true
+        rmake query "$WJOB" --info --troves --tracebacks --logs >> "$SCRATCH/wrongca.out" 2>&1 || true
+        state=$(rmake query "$WJOB" --info | tr -s ' ' | head -n 1)
+        echo "$state" | grep -qE 'State: +(Built|Committed)' &&
+            die "the build with the wrong CA succeeded: certificate verification is off"
+    fi
+    # the proxy is the side that refused: its log must carry the certificate
+    # error (the client output may repeat it, but that alone does not count)
+    phrase=
+    for p in CERTIFICATE_VERIFY_FAILED 'certificate verify failed'; do
+        if grep -qF "$p" /var/log/rmake/proxy.log 2>/dev/null; then phrase=$p; break; fi
+    done
+    if [ -z "$phrase" ]; then
+        tail -n 30 "$SCRATCH/wrongca.out" >&2
+        tail -n 30 /var/log/rmake/proxy.log >&2
+        die "the wrong-CA build failed without a certificate error in proxy.log"
+    fi
+    say wrongca "proxy.log: $phrase"
+    stop_rmake
+
+    # ---- the checks: nothing leaked, the bootstrap label is untouched
+    hosted_checks_end
+    bootstrap_snapshot "$SCRATCH/bootstrap.after" 2> /dev/null || die "cannot list $BOOTSTRAP_LABEL again"
+    cmp -s "$SCRATCH/bootstrap.before" "$SCRATCH/bootstrap.after" ||
+        die "$BOOTSTRAP_LABEL changed during the run"
+    say bootstrap unchanged
+else
+    repo_conary rq hello --labels --install-label localhost@rmake:e2e > "$SCRATCH/rq.out"
+    cat "$SCRATCH/rq.out" >&2
+    say rq "$(sed -n 's/^hello=//p' "$SCRATCH/rq.out" | head -n 1)"
+    say committed "$(grep -oE '^ +hello=[^[ ]+' "$SCRATCH/commit.out" | head -n 1 | sed 's/^ *hello=//')"
+fi

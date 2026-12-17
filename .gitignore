@@ -27,3 +27,6 @@ extra/rmake-node.init
 rmake/constants.py
 
 NEWS.html
+
+# duplicate-code scanner reports and cache
+.deslop/

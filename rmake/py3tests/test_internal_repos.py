@@ -63,3 +63,20 @@ def test_setup_repos_user_makes_repos_dir_even_with_a_user(tmp_path):
     repos.setupReposUser(cfg)
     assert (tmp_path / 'srv' / 'repos').is_dir()
     assert len(list(cfg.reposUser)) == 1
+
+
+def test_upstream_user_does_not_replace_the_internal_one(tmp_path):
+    # reposUser also carries the credentials for an upstream repository
+    # (the hosted mode of the end-to-end test); the internal repository still
+    # needs its own account
+    from rmake.server import repos, servercfg
+    cfg = servercfg.rMakeConfiguration(False)
+    cfg.serverDir = str(tmp_path)
+    cfg.reposName = 'rmake-e2e'
+    cfg.reposUser.addServerGlob('upstream.example', 'admin', 'upw')
+    repos.setupReposUser(cfg)
+    assert cfg.reposUser.find('upstream.example') == ('admin', 'upw')
+    user, password = cfg.reposUser.find('rmake-e2e')
+    assert user == 'rmake' and len(password) == 16
+    repos.setupReposUser(cfg)
+    assert len(list(cfg.reposUser)) == 2
