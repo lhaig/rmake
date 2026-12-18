@@ -24,12 +24,11 @@ database.
 import os
 import re
 import socket
-import subprocess
 import urllib.parse
 
 import pytest
 
-from test_e2e import HERE, _hasCapSysAdmin, _markers
+from test_e2e import _driver, _hasCapSysAdmin, _markers
 
 VM_DIR = '/distro/work/repo-vm'
 REPO_URL = os.environ.get('REPO_URL',
@@ -58,12 +57,10 @@ def driverOutput():
     if reason:
         pytest.skip(reason)
     env = dict(os.environ, E2E_REPO='hosted', REPO_URL=REPO_URL)
-    proc = subprocess.run(['bash', os.path.join(HERE, 'driver.sh')],
-            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT, text=True, timeout=3300, env=env)
-    if proc.returncode == 77:
-        pytest.skip('hosted repository not available:\n' + proc.stdout[-600:])
-    return proc.returncode, proc.stdout
+    rc, out = _driver(env)
+    if rc == 77:
+        pytest.skip('hosted repository not available:\n' + out[-600:])
+    return rc, out
 
 
 def _tail(driverOutput):

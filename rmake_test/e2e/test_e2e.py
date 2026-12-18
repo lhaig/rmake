@@ -3,9 +3,11 @@ End-to-end single-host build: rmake-server on a Unix socket, a one-C-file
 recipe built in a chroot populated from a local Conary repository, committed
 and listed by ``conary rq``.
 
-The flow is driven by driver.sh, which needs CAP_SYS_ADMIN (chroothelper
-unshares and mounts) and root, so the test is skipped when CAP_SYS_ADMIN is
-not in the effective set of this process. Run it with
+The flow is driven by driver.sh, always in local mode (E2E_REPO=local, hosted
+variables removed from its environment; test_e2e_hosted.py covers hosted).
+It needs CAP_SYS_ADMIN (chroothelper unshares and mounts) and root, so the
+test is skipped when CAP_SYS_ADMIN is not in the effective set of this
+process. Run it with
 
     devenv/run-rmake --root sh -c 'cd /scratch && python3 -m pytest \
         -c /rmake/pytest.ini /rmake/rmake_test/e2e'
@@ -36,12 +38,32 @@ pytestmark = pytest.mark.skipif(
         reason='needs CAP_SYS_ADMIN for chroot builds (devenv/run-rmake --root)')
 
 
-@pytest.fixture(scope='module')
-def driverOutput():
+# Variables that make driver.sh / Warren's lib/repo.sh behave as hosted.
+HOSTED_ONLY = ('REPO_URL', 'REPO_MODE', 'REPO_CA', 'REPO_PWFILE', 'REPO_USER')
+
+
+def _localEnv(environ=None):
+    """The environment for a local-mode driver run."""
+    env = {k: v for k, v in (os.environ if environ is None else environ).items()
+            if k not in HOSTED_ONLY}
+    env['E2E_REPO'] = 'local'
+    return env
+
+
+def _driver(env):
     proc = subprocess.run(['bash', os.path.join(HERE, 'driver.sh')],
             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT, text=True, timeout=3300)
+            stderr=subprocess.STDOUT, text=True, timeout=3300, env=env)
     return proc.returncode, proc.stdout
+
+
+def _runDriver(environ=None):
+    return _driver(_localEnv(environ))
+
+
+@pytest.fixture(scope='module')
+def driverOutput():
+    return _runDriver()
 
 
 def _markers(out):
