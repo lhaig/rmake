@@ -3,8 +3,8 @@ Static checks of Warren's devel/manifest-devel.tsv, the toolchain delta that
 prep-hosted-toolchain.sh (through Warren's commit-devel.sh) commits to
 localhost@bootstrap:fc45-devel.  The file is Warren's manifest format (no
 comments), so its derivation is checked here: every line of the toolchain
-(17 names) is the line of manifest.tsv except glibc-devel, which is pinned to
-the runtime glibc of the hosted fc45 label, the cmake closure (8 more names)
+(17 names) is the line of manifest.tsv (glibc-devel included, it is the build of the
+runtime glibc of the hosted fc45 label), the cmake closure (8 more names)
 is not in this test's local set, and the sysusers package that fc45's systemd
 already provides is left out.  Needs no container capability, but needs the
 Warren checkout at $DISTRO (default /distro, else ../warren next to the rmake
@@ -46,15 +46,15 @@ def test_delta_is_a_subset_of_the_local_pins():
         assert SHA.fullmatch(row[5]), name
         if name in CMAKE:
             assert name not in full, name
-        elif name != 'glibc-devel':
+        else:
             assert row == full[name], name
 
 
-def test_glibc_devel_matches_the_hosted_runtime_glibc():
-    row = _read('manifest-devel.tsv')['glibc-devel']
-    assert row[1:5] == ['0', '2.44', '2.fc45', 'aarch64']
-    # the runtime label carries glibc 2.44-2, not the 2.44-3 of manifest.tsv
-    assert _read('manifest.tsv')['glibc-devel'][3] != row[3]
+def test_glibc_devel_matches_the_runtime_glibc():
+    """glibc-devel is the build of the runtime glibc (same epoch, version,
+    release, arch); re-pin it when the runtime glibc moves."""
+    full, devel = _read('manifest.tsv'), _read('manifest-devel.tsv')
+    assert devel['glibc-devel'][1:5] == full['glibc'][1:5]
 
 
 def test_toolchain_names():
